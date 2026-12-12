@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tyre Price List</title>
+  <meta name="description" content="Current tyre prices by brand and size.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div>
+        <h1>Tyre Price List</h1>
+        <div class="sub" id="updated">Loading…</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <div class="controls">
+        <div class="field grow">
+          <label for="search">Search brand or size</label>
+          <input type="search" id="search" placeholder="e.g. 205/55 R16 or Michelin" autocomplete="off">
+        </div>
+        <div class="field" style="min-width:180px">
+          <label for="sizeFilter">Tyre size</label>
+          <select id="sizeFilter"><option value="">All sizes</option></select>
+        </div>
+      </div>
+      <div class="chips" id="brandChips" aria-label="Filter by brand"></div>
+    </section>
+
+    <div class="meta"><span id="count"></span></div>
+
+    <section class="card" style="padding:0; overflow:hidden">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Tyre size</th><th class="num">Price</th></tr>
+          </thead>
+          <tbody id="rows">
+            <tr><td colspan="2" class="empty">Loading tyres…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site">Prices are subject to change.</footer>
+
+  <script src="js/common.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

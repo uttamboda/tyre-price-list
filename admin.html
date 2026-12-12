@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin · Tyre Price List</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div>
+        <h1>Tyre Price List · Admin</h1>
+        <div class="sub" id="connStatus">Not logged in</div>
+      </div>
+      <a href="./" target="_blank" rel="noopener">View public site ↗</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Login -->
+    <section class="card hidden" id="loginCard" style="max-width:420px; margin:30px auto">
+      <h2>Admin login</h2>
+      <form id="loginForm" class="row" style="display:flex; flex-direction:column; gap:12px">
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" required autocomplete="username" spellcheck="false" autocapitalize="off">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" required autocomplete="current-password">
+        </div>
+        <button type="submit" class="dark" id="loginBtn">Log in</button>
+      </form>
+      <div id="loginMsg" class="notice hidden"></div>
+    </section>
+
+    <!-- Shown while checking login / when Firebase is not set up -->
+    <section class="card" id="startCard">
+      <p class="hint" id="startText" style="margin:0"><span class="spin"></span> Loading…</p>
+    </section>
+
+    <!-- Connected state -->
+    <section class="card hidden" id="connectedCard">
+      <div class="controls" style="justify-content:space-between; align-items:center">
+        <div><span class="pill ok">Logged in</span> <span id="connectedTo"></span></div>
+        <div style="display:flex; gap:8px">
+          <button type="button" class="small" id="reloadBtn">Reload</button>
+          <button type="button" class="small danger" id="logoutBtn">Log out</button>
+        </div>
+      </div>
+      <div id="globalMsg" class="notice hidden"></div>
+    </section>
+
+    <div id="app" class="hidden">
+      <nav class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="tyres" aria-selected="true">Tyres</button>
+        <button class="tab" role="tab" data-tab="bulk" aria-selected="false">Bulk price change</button>
+        <button class="tab" role="tab" data-tab="pdf" aria-selected="false">Generate PDF</button>
+        <button class="tab" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+      </nav>
+
+      <!-- TYRES -->
+      <div class="panel" data-panel="tyres">
+        <section class="card">
+          <h2>Add a tyre</h2>
+          <form id="addForm" class="controls" autocomplete="off">
+            <div class="field" style="flex:1 1 160px">
+              <label for="addBrand">Brand</label>
+              <input type="text" id="addBrand" list="brandList" required placeholder="e.g. Michelin">
+            </div>
+            <div class="field" style="flex:1 1 160px">
+              <label for="addSize">Tyre size</label>
+              <input type="text" id="addSize" list="sizeList" required placeholder="e.g. 205/55 R16">
+            </div>
+            <div class="field" style="flex:0 1 140px">
+              <label for="addPrice">Price</label>
+              <input type="number" id="addPrice" required min="0" step="0.01" inputmode="decimal">
+            </div>
+            <button type="submit" class="primary">Add tyre</button>
+          </form>
+          <div id="addMsg" class="notice hidden"></div>
+          <datalist id="brandList"></datalist>
+          <datalist id="sizeList"></datalist>
+        </section>
+
+        <section class="card">
+          <div class="controls">
+            <div class="field grow">
+              <label for="adminSearch">Search</label>
+              <input type="search" id="adminSearch" placeholder="Brand or size">
+            </div>
+            <div class="field" style="min-width:170px">
+              <label for="adminBrand">Brand</label>
+              <select id="adminBrand"><option value="">All brands</option></select>
+            </div>
+          </div>
+          <p class="hint" style="margin:12px 0 0">Change a price by typing in the price box. Click <strong>Save &amp; publish</strong> at the bottom when you're done.</p>
+        </section>
+
+        <div class="meta"><span id="adminCount"></span></div>
+
+        <section class="card" style="padding:0; overflow:hidden">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Tyre size</th><th class="num">Price</th><th class="num">Actions</th></tr>
+              </thead>
+              <tbody id="adminRows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- BULK -->
+      <div class="panel hidden" data-panel="bulk">
+        <section class="card">
+          <h2>Change many prices at once</h2>
+          <p class="hint">For example, raise all Bridgestone prices by 5%. You can check the new prices in the Tyres tab before you save.</p>
+          <form id="bulkForm" class="controls">
+            <div class="field" style="flex:1 1 170px">
+              <label for="bulkBrand">Brand</label>
+              <select id="bulkBrand"></select>
+            </div>
+            <div class="field" style="flex:1 1 190px">
+              <label for="bulkOp">Change</label>
+              <select id="bulkOp">
+                <option value="pct-up">Increase by %</option>
+                <option value="pct-down">Decrease by %</option>
+                <option value="amt-up">Increase by amount</option>
+                <option value="amt-down">Decrease by amount</option>
+              </select>
+            </div>
+            <div class="field" style="flex:0 1 120px">
+              <label for="bulkValue">Value</label>
+              <input type="number" id="bulkValue" min="0" step="0.01" required inputmode="decimal">
+            </div>
+            <div class="field" style="flex:0 1 150px">
+              <label for="bulkRound">Round to nearest</label>
+              <select id="bulkRound">
+                <option value="0">No rounding</option>
+                <option value="1">1</option>
+                <option value="5">5</option>
+                <option value="10" selected>10</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+            <button type="submit" class="primary">Apply</button>
+          </form>
+          <div id="bulkInfo" class="hint" style="margin-top:10px"></div>
+          <div id="bulkMsg" class="notice hidden"></div>
+        </section>
+      </div>
+
+      <!-- PDF -->
+      <div class="panel hidden" data-panel="pdf">
+        <section class="card">
+          <h2>Generate a PDF price list</h2>
+          <p class="hint">Choose the brands and sizes to include, then create the PDF to download or share on WhatsApp.</p>
+
+          <div class="subhead">
+            <h3>Brands</h3>
+            <div class="tools">
+              <button type="button" class="link" id="pdfBrandsAll">Select all</button>
+              <button type="button" class="link" id="pdfBrandsNone">Clear</button>
+            </div>
+          </div>
+          <div class="checklist" id="pdfBrands"></div>
+
+          <div class="subhead">
+            <h3>Sizes</h3>
+            <div class="tools">
+              <input type="search" id="pdfSizeFilter" placeholder="Filter sizes" style="width:160px; padding:6px 10px">
+              <button type="button" class="link" id="pdfSizesAll">Select all</button>
+              <button type="button" class="link" id="pdfSizesNone">Clear</button>
+            </div>
+          </div>
+          <div class="checklist" id="pdfSizes"></div>
+
+          <div class="summary" id="pdfSummary"></div>
+          <div id="pdfDirty" class="notice warn hidden">You have unsaved changes. The PDF will use the prices shown here. Save &amp; publish to update the website as well.</div>
+          <div style="margin-top:14px">
+            <button type="button" class="primary" id="pdfGenerate">Generate PDF</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- SETTINGS -->
+      <div class="panel hidden" data-panel="settings">
+        <section class="card">
+          <h2>Settings</h2>
+          <form id="settingsForm" class="controls">
+            <div class="field" style="flex:0 1 220px">
+              <label for="currency">Currency shown before prices</label>
+              <input type="text" id="currency" maxlength="6" placeholder="e.g. Rs. or $ or AED">
+            </div>
+            <button type="submit">Apply</button>
+          </form>
+          <p class="hint" style="margin-top:10px">Leave it empty to show plain numbers. In PDFs, the ₹ symbol is printed as "Rs." because PDF standard fonts don't include it.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Save bar -->
+  <div class="savebar hidden" id="saveBar">
+    <div class="wrap">
+      <span id="saveText">Unsaved changes</span>
+      <div style="display:flex; gap:8px">
+        <button type="button" id="discardBtn">Discard</button>
+        <button type="button" class="primary" id="saveBtn">Save &amp; publish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit dialog -->
+  <dialog id="editDialog">
+    <form method="dialog" id="editForm">
+      <h2>Edit tyre</h2>
+      <div class="row">
+        <div class="field"><label for="editBrand">Brand</label><input type="text" id="editBrand" list="brandList" required></div>
+        <div class="field"><label for="editSize">Tyre size</label><input type="text" id="editSize" list="sizeList" required></div>
+        <div class="field"><label for="editPrice">Price</label><input type="number" id="editPrice" min="0" step="0.01" required inputmode="decimal"></div>
+      </div>
+      <div id="editMsg" class="notice err hidden"></div>
+      <div class="buttons">
+        <button type="button" id="editCancel">Cancel</button>
+        <button type="submit" class="primary" value="save">Update</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- PDF ready dialog -->
+  <dialog id="pdfDialog">
+    <div class="dlg">
+      <h2>Your PDF is ready</h2>
+      <div class="pdf-file"><strong id="pdfName"></strong><br><span id="pdfInfo"></span></div>
+      <p class="hint" id="pdfShareHint" style="margin:12px 0 0"></p>
+      <div class="buttons">
+        <button type="button" id="pdfClose">Close</button>
+        <button type="button" id="pdfPreview">Preview</button>
+        <button type="button" class="dark" id="pdfDownload">Download</button>
+        <button type="button" class="primary" id="pdfShare">Share (WhatsApp…)</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="js/vendor/jspdf.umd.min.js"></script>
+  <script src="js/vendor/jspdf.plugin.autotable.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/pdf.js"></script>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

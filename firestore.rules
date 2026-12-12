@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Paste this into Firebase console → Firestore Database → Rules, then click Publish.
+// Replace PASTE_ADMIN_UID with your admin user's User UID
+// (Firebase console → Authentication → Users → copy the "User UID" column).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The whole tyre list lives in this one document.
+    match /catalog/main {
+      // Everyone, including visitors who are not logged in, can read the list.
+      allow read: if true;
+
+      // Only the admin account can create or change it.
+      allow create, update: if request.auth != null
+        && request.auth.uid == "PASTE_ADMIN_UID"
+        && request.resource.data.keys().hasOnly(['tyres', 'settings', 'updated'])
+        && request.resource.data.tyres is list
+        && request.resource.data.settings is map
+        && request.resource.data.updated is string;
+
+      // Nobody can delete the list itself.
+      allow delete: if false;
+    }
+
+    // Everything else in the database is locked.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
