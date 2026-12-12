@@ -16,7 +16,7 @@ import { usernameDomain } from './firebase-config.js';
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const key = (brand, size, category) => `${C.cleanText(brand).toLowerCase()}|${C.cleanText(category || C.DEFAULT_CATEGORY).toLowerCase()}|${C.cleanText(size).toUpperCase()}`;
-  const pricesSig = t => JSON.stringify([t.price, t.more || []]);
+  const pricesSig = t => JSON.stringify([t.price, t.priceLabel || '', t.more || []]);
 
   /* ---------- Messages ---------- */
   function show(el, type, text) {
@@ -228,7 +228,7 @@ import { usernameDomain } from './firebase-config.js';
         const extra = t.more && t.more.length ? `<div class="hint" style="margin:3px 0 0">+ ${C.escapeHtml(moreText(t))}</div>` : '';
         return `<tr data-id="${C.escapeHtml(t.id)}" class="${changed ? 'changed' : ''} ${isNew ? 'is-new' : ''}">
           <td>${C.escapeHtml(t.size)}</td>
-          <td class="num"><input class="price-input" type="number" min="0" step="0.01" inputmode="decimal" value="${C.hasPrice(t) ? t.price : ''}" placeholder="Ask for price" aria-label="Price for ${C.escapeHtml(t.brand)} ${C.escapeHtml(t.size)}"${was}>${extra}</td>
+          <td class="num"><input class="price-input" type="text" inputmode="text" value="${C.escapeHtml(priceFieldText(t))}" placeholder="Ask for price" aria-label="Price for ${C.escapeHtml(t.brand)} ${C.escapeHtml(t.size)}"${was}>${extra}</td>
           <td class="actions">
             <button type="button" class="small" data-act="edit">Edit</button>
             <button type="button" class="small danger" data-act="delete">Delete</button>
@@ -256,15 +256,28 @@ import { usernameDomain } from './firebase-config.js';
     return Number.isFinite(n) && n >= 0 ? n : null;
   }
 
+  // First-price boxes accept a number with optional text after it, e.g. "3400" or "3400 TT".
+  // Returns { blank: true } for an empty box, { amount, label }, or null if it can't be read.
+  function parsePriceField(v) {
+    const text = C.cleanText(v);
+    if (!text) return { blank: true };
+    const list = parsePriceList(text);
+    return list && list.length === 1 ? list[0] : null;
+  }
+  const priceFieldText = t => C.hasPrice(t) ? `${t.price}${t.priceLabel ? ' ' + t.priceLabel : ''}` : '';
+  const PRICE_HELP = 'Price: type a number, optionally followed by text (for example 3400 or 3400 TT). Leave it empty for "Ask for price".';
+
   function addTyre(e) {
     e.preventDefault();
     const brand = canonicalBrand($('addBrand').value);
     const size = C.cleanText($('addSize').value);
-    const price = parsePrice($('addPrice').value);
-    if (!brand || !size || price === null) return flash($('addMsg'), 'err', 'Please enter a brand, a size and a valid price.');
+    const pf = parsePriceField($('addPrice').value);
+    if (!brand || !size || !pf || pf.blank) return flash($('addMsg'), 'err', 'Please enter a brand, a size and a price. ' + PRICE_HELP);
     const category = $('addCategory').value || C.DEFAULT_CATEGORY;
     if (findDuplicate(brand, size, undefined, category)) return flash($('addMsg'), 'err', `${brand} ${size} is already in the list under ${category}. Change its price in the table below.`);
-    work.tyres.push({ id: C.makeId(), brand, category, size, price });
+    const tyre = { id: C.makeId(), brand, category, size, price: pf.amount };
+    if (pf.label) tyre.priceLabel = pf.label;
+    work.tyres.push(tyre);
     work.tyres = C.sortTyres(work.tyres);
     $('addSize').value = '';
     $('addPrice').value = '';
@@ -277,11 +290,11 @@ import { usernameDomain } from './firebase-config.js';
     if (!e.target.classList.contains('price-input')) return;
     const id = e.target.closest('tr').dataset.id;
     const t = work.tyres.find(x => x.id === id);
-    const blank = e.target.value.trim() === '';
-    const price = blank ? null : parsePrice(e.target.value);
-    if (!blank && price === null) { e.target.value = C.hasPrice(t) ? t.price : ''; return; }
-    t.price = price;
-    if (blank) delete t.more;
+    const pf = parsePriceField(e.target.value);
+    if (!pf) { e.target.value = priceFieldText(t); flash($('globalMsg'), 'err', PRICE_HELP); return; }
+    t.price = pf.blank ? null : pf.amount;
+    if (pf.blank || !pf.label) delete t.priceLabel; else t.priceLabel = pf.label;
+    if (pf.blank) delete t.more;
     renderTable();
     renderBulk();
     updateSaveBar();
@@ -300,7 +313,7 @@ import { usernameDomain } from './firebase-config.js';
       editingId = id;
       $('editBrand').value = t.brand;
       $('editSize').value = t.size;
-      $('editPrice').value = C.hasPrice(t) ? t.price : '';
+      $('editPrice').value = priceFieldText(t);
       $('editCategory').value = t.category;
       $('editMore').value = moreText(t);
       hide($('editMsg'));
@@ -312,9 +325,9 @@ import { usernameDomain } from './firebase-config.js';
     const t = work.tyres.find(x => x.id === editingId);
     const brand = C.cleanText($('editBrand').value);
     const size = C.cleanText($('editSize').value);
-    const priceBlank = $('editPrice').value.trim() === '';
-    const price = priceBlank ? null : parsePrice($('editPrice').value);
-    if (!brand || !size || (!priceBlank && price === null)) { e.preventDefault(); return show($('editMsg'), 'err', 'Please enter a brand, a size and a valid price (or leave the price empty for "Ask for price").'); }
+    const pf = parsePriceField($('editPrice').value);
+    if (!brand || !size || !pf) { e.preventDefault(); return show($('editMsg'), 'err', 'Please enter a brand, a size and a valid price. ' + PRICE_HELP); }
+    const priceBlank = !!pf.blank;
     const category = $('editCategory').value || C.DEFAULT_CATEGORY;
     const moreRaw = C.cleanText($('editMore').value);
     const more = moreRaw && !priceBlank ? parsePriceList(moreRaw) : [];
@@ -322,7 +335,8 @@ import { usernameDomain } from './firebase-config.js';
     if (findDuplicate(brand, size, editingId, category)) { e.preventDefault(); return show($('editMsg'), 'err', `${brand} ${size} is already in the list under ${category}.`); }
     t.brand = brand.toLowerCase() === t.brand.toLowerCase() ? brand : canonicalBrand(brand);
     t.size = size;
-    t.price = price;
+    t.price = priceBlank ? null : pf.amount;
+    if (priceBlank || !pf.label) delete t.priceLabel; else t.priceLabel = pf.label;
     t.category = category;
     if (more.length) t.more = more; else delete t.more;
     work.tyres = C.sortTyres(work.tyres);
@@ -530,9 +544,9 @@ import { usernameDomain } from './firebase-config.js';
     const out = [];
     for (const tok of String(str).split('/')) {
       const m = tok.trim().replace(/(\d),(?=\d{3}\b)/g, '$1')
-        .match(/^(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*([A-Za-z]{0,4})\.?$/i);
+        .match(/^(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*([A-Za-z][A-Za-z .\-]{0,12})?$/i);
       if (!m) return null;
-      out.push({ amount: Math.round(parseFloat(m[1]) * 100) / 100, label: m[2].toUpperCase() });
+      out.push({ amount: Math.round(parseFloat(m[1]) * 100) / 100, label: C.cleanText(m[2] || '').toUpperCase() });
     }
     return out.length ? out : null;
   }
@@ -683,7 +697,7 @@ import { usernameDomain } from './firebase-config.js';
       else if (existing) {
         seen.set(k, row.line);
         row.existingId = existing.id;
-        const incoming = JSON.stringify([hasPrice ? row.prices[0].amount : null, row.prices.slice(1)]);
+        const incoming = JSON.stringify([hasPrice ? row.prices[0].amount : null, hasPrice ? row.prices[0].label : '', row.prices.slice(1)]);
         if (!C.hasPrice(existing) && hasPrice) {
           row.status = 'fill';
           row.note = row.rename ? `Price added to the existing "${existing.size}" entry (it becomes ${row.size})` : 'Price added to the existing entry (was "Ask for price")';
@@ -698,7 +712,7 @@ import { usernameDomain } from './firebase-config.js';
     return rows;
   }
 
-  const rowPrices = r => C.formatPrices({ price: r.prices.length ? r.prices[0].amount : null, more: r.prices.slice(1) }, '');
+  const rowPrices = r => C.formatPrices({ price: r.prices.length ? r.prices[0].amount : null, priceLabel: r.prices.length ? r.prices[0].label : '', more: r.prices.slice(1) }, '');
 
   function renderBulkAddPreview() {
     baRows = parseBulkText($('baText').value);
@@ -741,11 +755,13 @@ import { usernameDomain } from './firebase-config.js';
       const price = r.prices.length ? r.prices[0].amount : null;
       if (r.status === 'new') {
         const t = { id: C.makeId(), brand: r.brand, category: r.category, size: r.size, price };
+        if (price !== null && r.prices[0].label) t.priceLabel = r.prices[0].label;
         if (more.length) t.more = more;
         work.tyres.push(t); added++;
       } else if (r.status === 'update' || r.status === 'fill') {
         const t = work.tyres.find(x => x.id === r.existingId);
         t.price = price;
+        if (price !== null && r.prices[0].label) t.priceLabel = r.prices[0].label; else delete t.priceLabel;
         if (r.rename) t.size = r.size;
         if (more.length) t.more = more; else delete t.more;
         updated++;

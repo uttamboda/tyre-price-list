@@ -117,65 +117,96 @@ const TyrePdf = (() => {
       return pdfText(C.allPrices(t).map(p => C.formatPrice(p.amount, currency) + (p.label ? ' ' + p.label : '')).join('\n'));
     };
 
+    // Each group of categories starts on its own page(s): Car alone, Tractor + LT together, Scooter alone,
+    // and any other category by itself after those.
+    const PAGE_GROUPS = [['Car Tyres'], ['Tractor Tyres', 'LT Tyres'], ['Scooty Tyres']];
+    const known = PAGE_GROUPS.flat();
+    const groups = [...PAGE_GROUPS, ...categories.filter(c => !known.includes(c)).map(c => [c])];
+
+    const sizeColW = 46;
+    const catLabel = c => pdfText(c === 'Scooty Tyres' ? 'Scooter Tyres' : c).toUpperCase();
+
+    // Category heading: centred text in a slightly rounded red bar with a thin gold border.
+    function drawCategoryBanner(category, y) {
+      const h = 10;
+      doc.setFillColor(...RED);
+      doc.setDrawColor(...GOLD);
+      doc.setLineWidth(0.6);
+      doc.roundedRect(M, y, pageW - 2 * M, h, 2.2, 2.2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12.5);
+      doc.setTextColor(255, 255, 255);
+      doc.text(catLabel(category), pageW / 2, y + h / 2 + 1.7, { align: 'center' });
+      return y + h + 2;
+    }
+
     let y = TOP;
+    let started = false;
     brandChunks.forEach(chunk => {
-      categories.forEach(category => {
-        const inCat = tyres.filter(t => t.category === category && chunk.includes(brandKey(t.brand)));
-        if (!inCat.length) return;
+      const cols = chunk.length + 1;
+      const brandColW = (pageW - 2 * M - sizeColW) / chunk.length;
+      const columnStyles = { 0: { cellWidth: sizeColW, fontStyle: 'bold', halign: 'left' } };
+      chunk.forEach((_, i) => { columnStyles[i + 1] = { cellWidth: brandColW, halign: 'center' }; });
+      const headCellPad = chunk.length > 5 ? 1.5 : 3;
+      const columnHeadRow = () => [
+        { content: 'TYRE SIZE', styles: { halign: 'left' } },
+        ...chunk.map(b => ({ content: pdfText(headingOf.get(b)), styles: { halign: 'center' } }))
+      ];
 
-        const lookup = new Map(inCat.map(t => [`${brandKey(t.brand)}|${sizeKey(t.size)}`, t]));
-        // One row per size. The size is shown as written in the price list (taken from the first brand column that has it).
-        const sizes = [];
-        const seen = new Set();
-        inCat.slice().sort((a, b) => C.compareSizes(a.size, b.size) || chunk.indexOf(brandKey(a.brand)) - chunk.indexOf(brandKey(b.brand))).forEach(t => {
-          const k = sizeKey(t.size);
-          if (!seen.has(k)) { seen.add(k); sizes.push(t.size); }
-        });
+      groups.forEach(group => {
+        const present = group.filter(c => categories.includes(c) && tyres.some(t => t.category === c && chunk.includes(brandKey(t.brand))));
+        if (!present.length) return;
+        if (started) { doc.addPage(); y = TOP; }
+        started = true;
 
-        const cols = chunk.length + 1;
-        const body = [];
-        C.groupByRim(category, sizes.map(size => ({ size }))).forEach(rg => {
-          if (rg.rim !== null) {
-            body.push([{ content: `${rg.rim} INCH`, colSpan: cols, styles: { fillColor: GOLD_PALE, textColor: BLACK, fontStyle: 'bold', fontSize: 10, halign: 'left', cellPadding: { top: 1.8, bottom: 1.8, left: 3, right: 3 } } }]);
-          }
-          rg.tyres.forEach(({ size }) => {
-            body.push([
-              pdfText(size),
-              ...chunk.map(b => {
-                const t = lookup.get(`${b}|${sizeKey(size)}`);
-                return t ? priceText(t) : { content: '-', styles: { textColor: [190, 184, 172] } };
-              })
-            ]);
+        present.forEach(category => {
+          const inCat = tyres.filter(t => t.category === category && chunk.includes(brandKey(t.brand)));
+          const lookup = new Map(inCat.map(t => [`${brandKey(t.brand)}|${sizeKey(t.size)}`, t]));
+          // One row per size. The size is shown as written in the price list (taken from the first brand column that has it).
+          const sizes = [];
+          const seen = new Set();
+          inCat.slice().sort((a, b) => C.compareSizes(a.size, b.size) || chunk.indexOf(brandKey(a.brand)) - chunk.indexOf(brandKey(b.brand))).forEach(t => {
+            const k = sizeKey(t.size);
+            if (!seen.has(k)) { seen.add(k); sizes.push(t.size); }
+          });
+
+          const bodyRows = list => list.map(({ size }) => [
+            pdfText(size),
+            ...chunk.map(b => {
+              const t = lookup.get(`${b}|${sizeKey(size)}`);
+              return t ? priceText(t) : { content: '-', styles: { textColor: [190, 184, 172] } };
+            })
+          ]);
+
+          // Don't leave a category heading stranded at the bottom of a page.
+          if (y + 45 > pageH - BOTTOM) { doc.addPage(); y = TOP; }
+          y = drawCategoryBanner(category, y);
+
+          // One table per inch section (car tyres), each with its own "TYRE SIZE / brands" heading row
+          // right under the inch heading. Categories without inch sections get a single table.
+          const sections = C.groupByRim(category, sizes.map(size => ({ size })));
+          sections.forEach((rg, idx) => {
+            if (y + 35 > pageH - BOTTOM) { doc.addPage(); y = TOP; }
+            const head = [];
+            if (rg.rim !== null) {
+              head.push([{ content: `${rg.rim} INCH`, colSpan: cols, styles: { fillColor: GOLD_PALE, textColor: BLACK, fontStyle: 'bold', fontSize: 10, halign: 'left', lineColor: LINE, cellPadding: { top: 1.8, bottom: 1.8, left: 3, right: 3 } } }]);
+            }
+            head.push(columnHeadRow());
+            autoTable(doc, {
+              startY: y,
+              margin: { top: TOP, left: M, right: M, bottom: BOTTOM },
+              theme: 'grid',
+              showHead: 'everyPage',
+              rowPageBreak: 'avoid',
+              head,
+              body: bodyRows(rg.tyres),
+              styles: { font: 'helvetica', fontSize: 10, textColor: BLACK, lineColor: LINE, lineWidth: 0.2, valign: 'middle', cellPadding: { top: 2.2, bottom: 2.2, left: 3, right: 3 } },
+              headStyles: { fillColor: BLACK, textColor: GOLD, fontStyle: 'bold', fontSize: chunk.length > 5 ? 7.5 : 9.5, lineColor: BLACK, cellPadding: headCellPad },
+              columnStyles
+            });
+            y = doc.lastAutoTable.finalY + (idx === sections.length - 1 ? 9 : 4);
           });
         });
-
-        // Don't leave a category heading stranded at the bottom of a page.
-        if (y + 40 > pageH - BOTTOM) { doc.addPage(); y = TOP; }
-
-        const sizeColW = 46;
-        const brandColW = (pageW - 2 * M - sizeColW) / chunk.length;
-        const columnStyles = { 0: { cellWidth: sizeColW, fontStyle: 'bold', halign: 'left' } };
-        chunk.forEach((_, i) => { columnStyles[i + 1] = { cellWidth: brandColW, halign: 'center' }; });
-
-        autoTable(doc, {
-          startY: y,
-          margin: { top: TOP, left: M, right: M, bottom: BOTTOM },
-          theme: 'grid',
-          showHead: 'everyPage',
-          rowPageBreak: 'avoid',
-          head: [
-            [{ content: pdfText(category === 'Scooty Tyres' ? 'Scooter Tyres' : category).toUpperCase(), colSpan: cols, styles: { fillColor: RED, textColor: 255, fontSize: 12, fontStyle: 'bold', halign: 'left', cellPadding: { top: 3, bottom: 3, left: 3, right: 3 } } }],
-            [
-              { content: 'TYRE SIZE', styles: { halign: 'left' } },
-              ...chunk.map(b => ({ content: pdfText(headingOf.get(b)), styles: { halign: 'center' } }))
-            ]
-          ],
-          body,
-          styles: { font: 'helvetica', fontSize: 10, textColor: BLACK, lineColor: LINE, lineWidth: 0.2, valign: 'middle', cellPadding: { top: 2.2, bottom: 2.2, left: 3, right: 3 } },
-          headStyles: { fillColor: BLACK, textColor: GOLD, fontStyle: 'bold', fontSize: chunk.length > 5 ? 7.5 : 9.5, lineColor: BLACK, cellPadding: chunk.length > 5 ? 1.5 : 3 },
-          columnStyles
-        });
-        y = doc.lastAutoTable.finalY + 9;
       });
     });
 

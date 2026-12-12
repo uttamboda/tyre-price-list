@@ -23,6 +23,9 @@ const TyreCommon = (() => {
             .map(m => ({ amount: Number(m && m.amount), label: cleanText(m && m.label) }))
             .filter(m => Number.isFinite(m.amount) && m.amount >= 0);
           if (more.length) tyre.more = more;
+          // Text written with the first price, e.g. "TT" in "3400 TT".
+          const priceLabel = cleanText(t.priceLabel);
+          if (priceLabel && tyre.price !== null) tyre.priceLabel = priceLabel;
           return tyre;
         })
     };
@@ -44,7 +47,7 @@ const TyreCommon = (() => {
 
   // All prices of a tyre as [{amount, label}], main price first.
   function allPrices(t) {
-    return [{ amount: t.price, label: '' }, ...(t.more || [])];
+    return [{ amount: t.price, label: t.priceLabel || '' }, ...(t.more || [])];
   }
 
   const NO_PRICE_TEXT = 'Ask for price';
