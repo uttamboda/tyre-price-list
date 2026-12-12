@@ -2,20 +2,58 @@
 const TyreCommon = (() => {
   function normalizeData(raw) {
     const data = raw && typeof raw === 'object' ? raw : {};
-    const settings = Object.assign({ currency: '' }, data.settings || {});
+    const settings = Object.assign({ currency: '', logo: '' }, data.settings || {});
     const tyres = Array.isArray(data.tyres) ? data.tyres : [];
     return {
       settings,
       updated: data.updated || null,
       tyres: tyres
         .filter(t => t && t.brand && t.size)
-        .map(t => ({
-          id: String(t.id || makeId()),
-          brand: String(t.brand).trim(),
-          size: String(t.size).trim(),
-          price: Number(t.price) || 0
-        }))
+        .map(t => {
+          const tyre = {
+            id: String(t.id || makeId()),
+            brand: String(t.brand).trim(),
+            category: cleanText(t.category) || DEFAULT_CATEGORY,
+            size: String(t.size).trim(),
+            // A tyre with no price yet keeps price: null and shows "Ask for price".
+            price: (t.price === null || t.price === undefined || t.price === '') ? null : (Number(t.price) || 0)
+          };
+          // Extra prices for the same size, e.g. "11500 / 10800" or "3400 / 3600 TT".
+          const more = (Array.isArray(t.more) ? t.more : [])
+            .map(m => ({ amount: Number(m && m.amount), label: cleanText(m && m.label) }))
+            .filter(m => Number.isFinite(m.amount) && m.amount >= 0);
+          if (more.length) tyre.more = more;
+          return tyre;
+        })
     };
+  }
+
+  // Tyres saved before categories existed are shown as Car Tyres.
+  const DEFAULT_CATEGORY = 'Car Tyres';
+  const CATEGORY_ORDER = ['Car Tyres', 'LT Tyres', 'Tractor Tyres', 'Scooty Tyres'];
+
+  function categoryRank(c) {
+    const i = CATEGORY_ORDER.indexOf(c);
+    return i === -1 ? CATEGORY_ORDER.length : i;
+  }
+
+  function uniqueCategories(list) {
+    const found = [...new Set(list.map(t => t.category))];
+    return found.sort((a, b) => categoryRank(a) - categoryRank(b) || collator.compare(a, b));
+  }
+
+  // All prices of a tyre as [{amount, label}], main price first.
+  function allPrices(t) {
+    return [{ amount: t.price, label: '' }, ...(t.more || [])];
+  }
+
+  const NO_PRICE_TEXT = 'Ask for price';
+  const hasPrice = t => t.price !== null && t.price !== undefined;
+
+  // "₹11,500 / ₹10,800" or "3,400 / 3,600 TT"
+  function formatPrices(t, currency) {
+    if (!hasPrice(t)) return NO_PRICE_TEXT;
+    return allPrices(t).map(p => formatPrice(p.amount, currency) + (p.label ? ' ' + p.label : '')).join(' / ');
   }
 
   function makeId() {
@@ -28,9 +66,48 @@ const TyreCommon = (() => {
 
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
+  // Rim size (inches) = the last number of the size: "235/65 R17" → 17, "90/100-10" → 10.
+  function sizeNumbers(size) {
+    return (String(size).match(/\d+(?:\.\d+)?/g) || []).map(Number);
+  }
+  function rimOf(size) {
+    const n = sizeNumbers(size);
+    return n.length ? n[n.length - 1] : null;
+  }
+  const variantRank = size => /\(Rear\)/i.test(size) ? 1 : /\(Front\)/i.test(size) ? 2 : 0;
+
+  // Smallest rim first, then width and profile; "Rear" before "Front".
+  function compareSizes(a, b) {
+    const na = sizeNumbers(a), nb = sizeNumbers(b);
+    if (na.length && nb.length) {
+      const ra = na[na.length - 1], rb = nb[nb.length - 1];
+      if (ra !== rb) return ra - rb;
+      for (let i = 0; i < Math.min(na.length, nb.length) - 1; i++) {
+        if (na[i] !== nb[i]) return na[i] - nb[i];
+      }
+    }
+    return variantRank(a) - variantRank(b) || collator.compare(a, b);
+  }
+
   function sortTyres(list) {
     return [...list].sort((a, b) =>
-      collator.compare(a.brand, b.brand) || collator.compare(a.size, b.size));
+      collator.compare(a.brand, b.brand) ||
+      categoryRank(a.category) - categoryRank(b.category) ||
+      collator.compare(a.category || '', b.category || '') ||
+      compareSizes(a.size, b.size));
+  }
+
+  // Car tyres are shown under "12 inch", "13 inch"… like the price list. Other categories have no rim headings.
+  function groupByRim(category, list) {
+    if (category !== 'Car Tyres') return [{ rim: null, tyres: list }];
+    const groups = [];
+    for (const t of list) {
+      const rim = rimOf(t.size);
+      let g = groups[groups.length - 1];
+      if (!g || g.rim !== rim) { g = { rim, tyres: [] }; groups.push(g); }
+      g.tyres.push(t);
+    }
+    return groups;
   }
 
   function groupByBrand(list) {
@@ -44,6 +121,17 @@ const TyreCommon = (() => {
         groups.push(g);
       }
       byKey.get(key).tyres.push(t);
+    }
+    return groups;
+  }
+
+  // Splits one brand's tyres into [{category, tyres}] in display order.
+  function groupByCategory(list) {
+    const groups = [];
+    for (const t of sortTyres(list)) {
+      let g = groups[groups.length - 1];
+      if (!g || g.category !== t.category) { g = { category: t.category, tyres: [] }; groups.push(g); }
+      g.tyres.push(t);
     }
     return groups;
   }
@@ -94,6 +182,7 @@ const TyreCommon = (() => {
 
   return {
     normalizeData, makeId, cleanText, sortTyres, groupByBrand,
+    NO_PRICE_TEXT, hasPrice, groupByRim, DEFAULT_CATEGORY, CATEGORY_ORDER, uniqueCategories, groupByCategory, allPrices, formatPrices,
     uniqueBrands, uniqueSizes, formatNumber, formatPrice, formatDate,
     formatDateTime, escapeHtml, collator
   };

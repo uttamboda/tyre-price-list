@@ -23,13 +23,23 @@ function renderSizes() {
   if (sizes.includes(current)) $('sizeFilter').value = current;
 }
 
+function renderCategories() {
+  const current = $('categoryFilter').value;
+  const cats = C.uniqueCategories(data.tyres);
+  $('categoryFilter').innerHTML = '<option value="">All categories</option>' +
+    cats.map(c => `<option value="${C.escapeHtml(c)}">${C.escapeHtml(c)}</option>`).join('');
+  if (cats.includes(current)) $('categoryFilter').value = current;
+}
+
 function filtered() {
   const q = $('search').value.trim().toLowerCase();
   const size = $('sizeFilter').value.toUpperCase();
+  const cat = $('categoryFilter').value;
   return data.tyres.filter(t =>
+    (!cat || t.category === cat) &&
     (!activeBrand || t.brand.toLowerCase() === activeBrand.toLowerCase()) &&
     (!size || t.size.toUpperCase() === size) &&
-    (!q || `${t.brand} ${t.size}`.toLowerCase().includes(q))
+    (!q || `${t.brand} ${t.category} ${t.size}`.toLowerCase().includes(q))
   );
 }
 
@@ -44,8 +54,14 @@ function renderTable() {
   const cur = data.settings.currency;
   $('rows').innerHTML = groups.map(g =>
     `<tr class="group"><td colspan="2">${C.escapeHtml(g.brand)}<span class="count">${g.tyres.length} size${g.tyres.length === 1 ? '' : 's'}</span></td></tr>` +
-    g.tyres.map(t =>
-      `<tr><td>${C.escapeHtml(t.size)}</td><td class="num price">${C.escapeHtml(C.formatPrice(t.price, cur))}</td></tr>`
+    C.groupByCategory(g.tyres).map(cg =>
+      `<tr class="subgroup"><td colspan="2">${C.escapeHtml(cg.category)}</td></tr>` +
+      C.groupByRim(cg.category, cg.tyres).map(rg =>
+        (rg.rim !== null ? `<tr class="rimgroup"><td colspan="2">${C.escapeHtml(String(rg.rim))} inch</td></tr>` : '') +
+        rg.tyres.map(t =>
+          `<tr><td>${C.escapeHtml(t.size)}</td><td class="num price${C.hasPrice(t) ? '' : ' ask'}">${C.escapeHtml(C.formatPrices(t, cur))}</td></tr>`
+        ).join('')
+      ).join('')
     ).join('')
   ).join('');
 }
@@ -64,6 +80,7 @@ $('brandChips').addEventListener('click', e => {
 });
 $('search').addEventListener('input', renderTable);
 $('sizeFilter').addEventListener('change', renderTable);
+$('categoryFilter').addEventListener('change', renderTable);
 
 if (!isConfigured) {
   showError('This website is not connected to its database yet.');
@@ -74,6 +91,7 @@ if (!isConfigured) {
       $('updated').textContent = data.updated ? `Last updated ${C.formatDate(data.updated)}` : '';
       renderChips();
       renderSizes();
+      renderCategories();
       renderTable();
     })
     .catch(err => {

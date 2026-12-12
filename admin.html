@@ -56,6 +56,7 @@
     <div id="app" class="hidden">
       <nav class="tabs" role="tablist">
         <button class="tab" role="tab" data-tab="tyres" aria-selected="true">Tyres</button>
+        <button class="tab" role="tab" data-tab="bulkadd" aria-selected="false">Bulk add tyres</button>
         <button class="tab" role="tab" data-tab="bulk" aria-selected="false">Bulk price change</button>
         <button class="tab" role="tab" data-tab="pdf" aria-selected="false">Generate PDF</button>
         <button class="tab" role="tab" data-tab="settings" aria-selected="false">Settings</button>
@@ -73,6 +74,10 @@
             <div class="field" style="flex:1 1 160px">
               <label for="addSize">Tyre size</label>
               <input type="text" id="addSize" list="sizeList" required placeholder="e.g. 205/55 R16">
+            </div>
+            <div class="field" style="flex:1 1 150px">
+              <label for="addCategory">Category</label>
+              <select id="addCategory"></select>
             </div>
             <div class="field" style="flex:0 1 140px">
               <label for="addPrice">Price</label>
@@ -110,6 +115,62 @@
               <tbody id="adminRows"></tbody>
             </table>
           </div>
+        </section>
+      </div>
+
+      <!-- BULK ADD -->
+      <div class="panel hidden" data-panel="bulkadd">
+        <section class="card">
+          <h2>Bulk Add Tyres</h2>
+          <p class="hint">Paste a whole brand price list, for example the one you send on WhatsApp. The system reads the brand heading, the category headings and each size with its price(s):</p>
+          <pre style="background:#f4f6f9; border-radius:8px; padding:10px 12px; margin:0 0 12px; font-size:.85rem; overflow-x:auto">*🔥 APOLLO TYRE PRICE 🔥*
+*👉🏻 Car 17 🚗*
+235 65 17 = 11500/10800        ← two prices for one size
+*👉🏻 LT 🚚*
+145 R 12 = 3400 / 3600TT
+*👉🏻 Activa 🛵*
+90 100 10 = 1550 R              ← R = rear, F = front</pre>
+          <p class="hint">Headings starting with <strong>Car</strong>, <strong>LT</strong>, <strong>Tractor</strong> or <strong>Activa/Scooty</strong> become Car, LT, Tractor and Scooty Tyres. Any other heading becomes its own category. You can paste several brands in one go. Sizes with no price are still added and show <strong>Ask for price</strong>; paste the same size again later with its price and it fills the existing entry in. The simple <code>Brand, Size, Price</code> lines (one per line) also still work.</p>
+          <div class="field" style="max-width:320px; margin-bottom:12px">
+            <label for="baBrand">Brand (only needed if your paste has no brand heading)</label>
+            <input type="text" id="baBrand" list="brandList" placeholder="e.g. Apollo" autocomplete="off">
+          </div>
+          <div class="field" style="max-width:420px; margin-bottom:12px">
+            <label for="baBrandFix">Brand name corrections (one per line: name read from heading = name to use)</label>
+            <textarea id="baBrandFix" rows="2" spellcheck="false" style="width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit">Perfect = Perfect Tyre</textarea>
+            <span class="hint">A heading like "PERFECT TYRE PRICE" is read as "Perfect" (the word "Tyre" is removed from headings). This line keeps your brand as "Perfect Tyre".</span>
+          </div>
+          <div class="field">
+            <label for="baText">Tyres to add</label>
+            <textarea id="baText" rows="14" spellcheck="false" placeholder="Paste the price list here" style="width:100%; min-height:220px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:.9rem; resize:vertical"></textarea>
+          </div>
+          <div class="controls" style="margin-top:12px; align-items:flex-end">
+            <div class="field" style="flex:1 1 260px">
+              <label for="baDupMode">If a tyre (same brand and size) is already in the list</label>
+              <select id="baDupMode">
+                <option value="skip">Skip it (keep the existing price)</option>
+                <option value="update">Update its price to the new one</option>
+              </select>
+            </div>
+            <button type="button" id="baPreviewBtn">Preview</button>
+            <button type="button" class="link" id="baClearBtn">Clear</button>
+          </div>
+          <div id="baMsg" class="notice hidden"></div>
+        </section>
+
+        <section class="card hidden" id="baPreviewCard">
+          <h2>Preview</h2>
+          <div class="summary" id="baSummary"></div>
+          <div class="table-wrap" style="max-height:420px; overflow:auto; margin-top:12px">
+            <table>
+              <thead><tr><th>#</th><th>Brand</th><th>Category</th><th>Tyre size</th><th class="num">Price(s)</th><th>Result</th></tr></thead>
+              <tbody id="baRows"></tbody>
+            </table>
+          </div>
+          <div style="margin-top:14px">
+            <button type="button" class="primary" id="baConfirmBtn">Add to list</button>
+          </div>
+          <p class="hint" style="margin:10px 0 0">This adds the tyres to the list on this page only. Then click <strong>Save &amp; publish</strong> at the bottom to put them on the website.</p>
         </section>
       </div>
 
@@ -200,6 +261,23 @@
           </form>
           <p class="hint" style="margin-top:10px">Leave it empty to show plain numbers. In PDFs, the ₹ symbol is printed as "Rs." because PDF standard fonts don't include it.</p>
         </section>
+
+        <section class="card">
+          <h2>Shop logo</h2>
+          <p class="hint">Upload your logo as a PNG file. It is printed at the top-left of every page of the PDF price list, next to the shop name, address and phone number.</p>
+          <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap">
+            <div id="logoBox" style="width:140px; height:96px; border:1px dashed #b8c0cc; border-radius:8px; display:flex; align-items:center; justify-content:center; background:#fff; overflow:hidden">
+              <img id="logoPreview" alt="Shop logo" class="hidden" style="max-width:100%; max-height:100%">
+              <span id="logoEmpty" class="hint" style="margin:0">No logo yet</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px">
+              <input type="file" id="logoFile" accept="image/png">
+              <div><button type="button" class="small danger hidden" id="logoRemove">Remove logo</button></div>
+            </div>
+          </div>
+          <div id="logoMsg" class="notice hidden"></div>
+          <p class="hint" style="margin-top:10px">After choosing a logo, click <strong>Save &amp; publish</strong> at the bottom to keep it.</p>
+        </section>
       </div>
     </div>
   </main>
@@ -222,7 +300,9 @@
       <div class="row">
         <div class="field"><label for="editBrand">Brand</label><input type="text" id="editBrand" list="brandList" required></div>
         <div class="field"><label for="editSize">Tyre size</label><input type="text" id="editSize" list="sizeList" required></div>
-        <div class="field"><label for="editPrice">Price</label><input type="number" id="editPrice" min="0" step="0.01" required inputmode="decimal"></div>
+        <div class="field"><label for="editCategory">Category</label><select id="editCategory"></select></div>
+        <div class="field"><label for="editPrice">Price (empty = Ask for price)</label><input type="number" id="editPrice" min="0" step="0.01" inputmode="decimal"></div>
+        <div class="field"><label for="editMore">Other prices for this size (optional)</label><input type="text" id="editMore" placeholder="e.g. 10800 / 3600 TT" autocomplete="off"></div>
       </div>
       <div id="editMsg" class="notice err hidden"></div>
       <div class="buttons">

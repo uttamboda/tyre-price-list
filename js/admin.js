@@ -15,7 +15,8 @@ import { usernameDomain } from './firebase-config.js';
   const pdfExcludedSizes = new Set();  // upper-case sizes left out of the PDF
 
   const clone = o => JSON.parse(JSON.stringify(o));
-  const key = (brand, size) => `${C.cleanText(brand).toLowerCase()}|${C.cleanText(size).toUpperCase()}`;
+  const key = (brand, size, category) => `${C.cleanText(brand).toLowerCase()}|${C.cleanText(category || C.DEFAULT_CATEGORY).toLowerCase()}|${C.cleanText(size).toUpperCase()}`;
+  const pricesSig = t => JSON.stringify([t.price, t.more || []]);
 
   /* ---------- Messages ---------- */
   function show(el, type, text) {
@@ -106,8 +107,8 @@ import { usernameDomain } from './firebase-config.js';
     for (const t of work.tyres) {
       const o = before.get(t.id);
       if (!o) { added++; continue; }
-      if (o.brand !== t.brand || o.size !== t.size) edited++;
-      else if (o.price !== t.price) prices++;
+      if (o.brand !== t.brand || o.size !== t.size || o.category !== t.category) edited++;
+      else if (pricesSig(o) !== pricesSig(t)) prices++;
     }
     for (const t of saved.tyres) if (!after.has(t.id)) deleted++;
     const settings = JSON.stringify(saved.settings) !== JSON.stringify(work.settings) ? 1 : 0;
@@ -172,7 +173,17 @@ import { usernameDomain } from './firebase-config.js';
     renderBulk();
     renderPdfPicker();
     $('currency').value = work.settings.currency || '';
+    renderLogo();
     updateSaveBar();
+  }
+
+  // The standard categories plus any custom ones already in the list.
+  function categoryChoices() {
+    return [...new Set([...C.CATEGORY_ORDER, ...C.uniqueCategories(work.tyres)])];
+  }
+
+  function moreText(t) {
+    return (t.more || []).map(m => m.amount + (m.label ? ' ' + m.label : '')).join(' / ');
   }
 
   function renderLists() {
@@ -180,6 +191,12 @@ import { usernameDomain } from './firebase-config.js';
     const sizes = C.uniqueSizes(work.tyres);
     $('brandList').innerHTML = brands.map(b => `<option value="${C.escapeHtml(b)}">`).join('');
     $('sizeList').innerHTML = sizes.map(s => `<option value="${C.escapeHtml(s)}">`).join('');
+
+    const cats = categoryChoices();
+    const keepCat = $('addCategory').value || C.DEFAULT_CATEGORY;
+    $('addCategory').innerHTML = cats.map(c => `<option value="${C.escapeHtml(c)}">${C.escapeHtml(c)}</option>`).join('');
+    $('addCategory').value = cats.includes(keepCat) ? keepCat : C.DEFAULT_CATEGORY;
+    $('editCategory').innerHTML = $('addCategory').innerHTML;
 
     const cur = $('adminBrand').value;
     $('adminBrand').innerHTML = '<option value="">All brands</option>' +
@@ -192,7 +209,7 @@ import { usernameDomain } from './firebase-config.js';
     const brand = $('adminBrand').value.toLowerCase();
     const list = work.tyres.filter(t =>
       (!brand || t.brand.toLowerCase() === brand) &&
-      (!q || `${t.brand} ${t.size}`.toLowerCase().includes(q)));
+      (!q || `${t.brand} ${t.category} ${t.size}`.toLowerCase().includes(q)));
     const before = new Map(saved.tyres.map(t => [t.id, t]));
     $('adminCount').textContent = `${list.length} of ${work.tyres.length} tyres shown`;
 
@@ -203,27 +220,28 @@ import { usernameDomain } from './firebase-config.js';
 
     $('adminRows').innerHTML = C.groupByBrand(list).map(g =>
       `<tr class="group"><td colspan="3">${C.escapeHtml(g.brand)}<span class="count">${g.tyres.length} size${g.tyres.length === 1 ? '' : 's'}</span></td></tr>` +
-      g.tyres.map(t => {
+      C.groupByCategory(g.tyres).map(cg => `<tr class="subgroup"><td colspan="3">${C.escapeHtml(cg.category)}</td></tr>` + cg.tyres.map(t => {
         const o = before.get(t.id);
         const isNew = !o;
-        const changed = isNew || o.brand !== t.brand || o.size !== t.size || o.price !== t.price;
-        const was = o && o.price !== t.price ? ` title="Was ${C.escapeHtml(C.formatNumber(o.price))}"` : '';
+        const changed = isNew || o.brand !== t.brand || o.size !== t.size || o.category !== t.category || pricesSig(o) !== pricesSig(t);
+        const was = o && o.price !== t.price ? ` title="Was ${C.escapeHtml(C.hasPrice(o) ? C.formatNumber(o.price) : C.NO_PRICE_TEXT)}"` : '';
+        const extra = t.more && t.more.length ? `<div class="hint" style="margin:3px 0 0">+ ${C.escapeHtml(moreText(t))}</div>` : '';
         return `<tr data-id="${C.escapeHtml(t.id)}" class="${changed ? 'changed' : ''} ${isNew ? 'is-new' : ''}">
           <td>${C.escapeHtml(t.size)}</td>
-          <td class="num"><input class="price-input" type="number" min="0" step="0.01" inputmode="decimal" value="${t.price}" aria-label="Price for ${C.escapeHtml(t.brand)} ${C.escapeHtml(t.size)}"${was}></td>
+          <td class="num"><input class="price-input" type="number" min="0" step="0.01" inputmode="decimal" value="${C.hasPrice(t) ? t.price : ''}" placeholder="Ask for price" aria-label="Price for ${C.escapeHtml(t.brand)} ${C.escapeHtml(t.size)}"${was}>${extra}</td>
           <td class="actions">
             <button type="button" class="small" data-act="edit">Edit</button>
             <button type="button" class="small danger" data-act="delete">Delete</button>
           </td>
         </tr>`;
-      }).join('')
+      }).join('')).join('')
     ).join('');
   }
 
   /* ---------- Tyre actions ---------- */
-  function findDuplicate(brand, size, exceptId) {
-    const k = key(brand, size);
-    return work.tyres.find(t => t.id !== exceptId && key(t.brand, t.size) === k);
+  function findDuplicate(brand, size, exceptId, category) {
+    const k = key(brand, size, category);
+    return work.tyres.find(t => t.id !== exceptId && key(t.brand, t.size, t.category) === k);
   }
 
   // Reuse the existing spelling of a brand so "michelin" joins "Michelin".
@@ -244,8 +262,9 @@ import { usernameDomain } from './firebase-config.js';
     const size = C.cleanText($('addSize').value);
     const price = parsePrice($('addPrice').value);
     if (!brand || !size || price === null) return flash($('addMsg'), 'err', 'Please enter a brand, a size and a valid price.');
-    if (findDuplicate(brand, size)) return flash($('addMsg'), 'err', `${brand} ${size} is already in the list. Change its price in the table below.`);
-    work.tyres.push({ id: C.makeId(), brand, size, price });
+    const category = $('addCategory').value || C.DEFAULT_CATEGORY;
+    if (findDuplicate(brand, size, undefined, category)) return flash($('addMsg'), 'err', `${brand} ${size} is already in the list under ${category}. Change its price in the table below.`);
+    work.tyres.push({ id: C.makeId(), brand, category, size, price });
     work.tyres = C.sortTyres(work.tyres);
     $('addSize').value = '';
     $('addPrice').value = '';
@@ -258,9 +277,11 @@ import { usernameDomain } from './firebase-config.js';
     if (!e.target.classList.contains('price-input')) return;
     const id = e.target.closest('tr').dataset.id;
     const t = work.tyres.find(x => x.id === id);
-    const price = parsePrice(e.target.value);
-    if (price === null) { e.target.value = t.price; return; }
+    const blank = e.target.value.trim() === '';
+    const price = blank ? null : parsePrice(e.target.value);
+    if (!blank && price === null) { e.target.value = C.hasPrice(t) ? t.price : ''; return; }
     t.price = price;
+    if (blank) delete t.more;
     renderTable();
     renderBulk();
     updateSaveBar();
@@ -279,7 +300,9 @@ import { usernameDomain } from './firebase-config.js';
       editingId = id;
       $('editBrand').value = t.brand;
       $('editSize').value = t.size;
-      $('editPrice').value = t.price;
+      $('editPrice').value = C.hasPrice(t) ? t.price : '';
+      $('editCategory').value = t.category;
+      $('editMore').value = moreText(t);
       hide($('editMsg'));
       $('editDialog').showModal();
     }
@@ -289,12 +312,19 @@ import { usernameDomain } from './firebase-config.js';
     const t = work.tyres.find(x => x.id === editingId);
     const brand = C.cleanText($('editBrand').value);
     const size = C.cleanText($('editSize').value);
-    const price = parsePrice($('editPrice').value);
-    if (!brand || !size || price === null) { e.preventDefault(); return show($('editMsg'), 'err', 'Please enter a brand, a size and a valid price.'); }
-    if (findDuplicate(brand, size, editingId)) { e.preventDefault(); return show($('editMsg'), 'err', `${brand} ${size} is already in the list.`); }
+    const priceBlank = $('editPrice').value.trim() === '';
+    const price = priceBlank ? null : parsePrice($('editPrice').value);
+    if (!brand || !size || (!priceBlank && price === null)) { e.preventDefault(); return show($('editMsg'), 'err', 'Please enter a brand, a size and a valid price (or leave the price empty for "Ask for price").'); }
+    const category = $('editCategory').value || C.DEFAULT_CATEGORY;
+    const moreRaw = C.cleanText($('editMore').value);
+    const more = moreRaw && !priceBlank ? parsePriceList(moreRaw) : [];
+    if (!more) { e.preventDefault(); return show($('editMsg'), 'err', 'Other prices: use numbers separated by "/", for example 10800 / 3600 TT.'); }
+    if (findDuplicate(brand, size, editingId, category)) { e.preventDefault(); return show($('editMsg'), 'err', `${brand} ${size} is already in the list under ${category}.`); }
     t.brand = brand.toLowerCase() === t.brand.toLowerCase() ? brand : canonicalBrand(brand);
     t.size = size;
     t.price = price;
+    t.category = category;
+    if (more.length) t.more = more; else delete t.more;
     work.tyres = C.sortTyres(work.tyres);
     renderAll();
   }
@@ -324,13 +354,17 @@ import { usernameDomain } from './firebase-config.js';
     const targets = bulkTargets();
     if (!targets.length) return;
     for (const t of targets) {
-      let p = t.price;
+      const adjust = p => {
       if (op === 'pct-up') p = p * (1 + v / 100);
       if (op === 'pct-down') p = p * (1 - v / 100);
       if (op === 'amt-up') p = p + v;
       if (op === 'amt-down') p = p - v;
       p = step ? Math.round(p / step) * step : Math.round(p * 100) / 100;
-      t.price = Math.max(0, p);
+      return Math.max(0, p);
+      };
+      if (!C.hasPrice(t)) continue; // tyres with no price yet stay as they are
+      t.price = adjust(t.price);
+      if (t.more) t.more = t.more.map(m => ({ ...m, amount: adjust(m.amount) }));
     }
     renderAll();
     const label = $('bulkBrand').value || 'all brands';
@@ -380,7 +414,7 @@ import { usernameDomain } from './firebase-config.js';
     const sel = pdfSelection();
     if (!sel.length) return;
     try {
-      const result = TyrePdf.build(sel, work.settings.currency);
+      const result = TyrePdf.build(sel, work.settings.currency, work.settings.logo);
       const file = new File([result.blob], result.fileName, { type: 'application/pdf' });
       lastPdf = { ...result, file };
       $('pdfName').textContent = result.fileName;
@@ -484,6 +518,301 @@ import { usernameDomain } from './firebase-config.js';
   $('settingsForm').addEventListener('submit', e => {
     e.preventDefault();
     work.settings.currency = C.cleanText($('currency').value);
+    renderAll();
+  });
+
+
+  /* ---------- Bulk add tyres ---------- */
+  let baRows = [];   // parsed lines from the last preview
+
+  // "11500/10800" or "3400 / 3600TT" → [{amount, label}]. Returns null if it can't be read.
+  function parsePriceList(str) {
+    const out = [];
+    for (const tok of String(str).split('/')) {
+      const m = tok.trim().replace(/(\d),(?=\d{3}\b)/g, '$1')
+        .match(/^(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*([A-Za-z]{0,4})\.?$/i);
+      if (!m) return null;
+      out.push({ amount: Math.round(parseFloat(m[1]) * 100) / 100, label: m[2].toUpperCase() });
+    }
+    return out.length ? out : null;
+  }
+
+  const titleCase = t => t.toLowerCase().replace(/\b\p{L}/gu, c => c.toUpperCase());
+  const cleanHeading = line => C.cleanText(line.replace(/[^\p{L}\p{N}.&\/: -]/gu, ' '));
+
+  function categoryFromHeading(h) {
+    const lc = h.toLowerCase();
+    if (/^car\b/.test(lc)) return 'Car Tyres';
+    if (/^(lt|light truck)\b/.test(lc)) return 'LT Tyres';
+    if (/^tractor/.test(lc)) return 'Tractor Tyres';
+    if (/^(activa|scooty|scooter|bike|motorcycle|two ?wheeler|2 ?wheeler)/.test(lc)) return 'Scooty Tyres';
+    if (/^truck\b/.test(lc)) return 'Truck Tyres';
+    // Any other heading becomes its own category, e.g. "Jeep 4x4" → "Jeep 4x4 Tyres".
+    const name = titleCase(h);
+    return /tyre/i.test(name) ? name : `${name} Tyres`;
+  }
+
+  function brandFromHeading(h) {
+    let b = h.replace(/^brand\s*[:\-]?\s*/i, '').replace(/\b(tyres?|prices?|rates?|list)\b/gi, ' ');
+    b = C.cleanText(b);
+    if (b && b === b.toUpperCase()) b = titleCase(b);
+    return b;
+  }
+
+  const isBrandHeading = h => /\b(prices?|rates?|list)\b/i.test(h) || /^brand\s*[:\-]/i.test(h);
+
+  // "235 65 17" → "235/65 R17", "145 R 12" → "145 R12", tractor "12 4 28" → "12.4-28", scooty "90 100 10" → "90/100-10"
+  function normalizeSize(left, category) {
+    const nums = left.match(/\d+(?:\.\d+)?/g) || [];
+    const hasR = /r/i.test(left);
+    const [a, b, c] = nums;
+    if (category === 'Tractor Tyres') {
+      if (nums.length === 3) return `${a}.${b}-${c}`;
+      if (nums.length === 2) return /^\d{3}$/.test(a) ? `${a[0]}.${a.slice(1)}-${b}` : `${a}-${b}`;
+    } else if (category === 'Scooty Tyres') {
+      if (nums.length === 3) return `${a}/${b}-${c}`;
+      if (nums.length === 2) return `${a}-${b}`;
+    } else {
+      if (nums.length === 3) return `${a}/${b} R${c}`;
+      if (nums.length === 2) return hasR ? `${a} R${b}` : `${a}-${b}`;
+    }
+    return null;
+  }
+
+  // Old simple format: "Brand, Size, Price" (comma, tab, | or ;)
+  function parseCsvLine(line) {
+    let parts = null;
+    for (const sep of ['\t', '|', ';', ',']) {
+      if (line.includes(sep)) { parts = line.split(sep).map(C.cleanText).filter(Boolean); break; }
+    }
+    if (parts && parts.length > 3 && line.includes(',') && !/[\t|;]/.test(line)) {
+      parts = [parts[0], parts[1], parts.slice(2).join('')]; // price written like "5,200"
+    }
+    if (!parts || parts.length !== 3) return null;
+    const prices = parsePriceList(parts[2]);
+    return prices ? { brand: parts[0], size: parts[1], prices } : { error: `"${parts[2]}" is not a valid price` };
+  }
+
+  function parseBulkText(text) {
+    const rows = [];
+    const seen = new Map();       // key → first line in this paste
+    const brandNames = new Map(); // lower-case brand → spelling to use
+    const claimed = new Set();    // priceless entries already filled in by an earlier line of this paste
+    let brand = canonicalBrand($('baBrand').value);
+    let category = C.DEFAULT_CATEGORY;
+    // "Name read from the list = Name to use", one per line (e.g. headings say "PERFECT TYRE PRICE" but the brand is "Perfect Tyre").
+    const fixes = new Map();
+    $('baBrandFix').value.split(/\r?\n/).forEach(l => {
+      const i = l.indexOf('=');
+      if (i > 0 && C.cleanText(l.slice(i + 1))) fixes.set(C.cleanText(l.slice(0, i)).toLowerCase(), C.cleanText(l.slice(i + 1)));
+    });
+    const useBrand = b => {
+      const lc = b.toLowerCase();
+      if (!brandNames.has(lc)) brandNames.set(lc, canonicalBrand(fixes.get(lc) || b));
+      return brandNames.get(lc);
+    };
+    if (brand) brand = useBrand(brand);
+
+    text.split(/\r?\n/).forEach((raw, i) => {
+      const line = raw.trim();
+      if (!line) return;
+      const row = { line: i + 1, raw: line };
+      const bad = note => rows.push({ ...row, status: 'invalid', note });
+
+      if (!line.includes('=')) {
+        if (rows.length === 0 && /brand/i.test(line) && /price/i.test(line) && /[,\t|;]/.test(line)) return; // CSV header row
+        const csv = parseCsvLine(line);
+        if (csv) {
+          if (csv.error) return bad(csv.error);
+          return addRow({ ...row, brand: useBrand(csv.brand), category, size: C.cleanText(csv.size), prices: csv.prices });
+        }
+        const h = cleanHeading(line);
+        if (!h) return;
+        if (isBrandHeading(h)) {
+          const b = brandFromHeading(h);
+          if (!b) return bad('Could not read the brand name');
+          brand = useBrand(b);
+          category = C.DEFAULT_CATEGORY;
+        } else {
+          category = categoryFromHeading(h);
+        }
+        return;
+      }
+
+      // Tyre line:  "235 65 17 = 11500/10800"
+      const eq = line.indexOf('=');
+      const left = line.slice(0, eq).trim();
+      const right = line.slice(eq + 1).trim();
+      if (!brand) return bad('No brand yet. Add a brand heading (for example "APOLLO TYRE PRICE") above it, or fill in the Brand box.');
+      let size = normalizeSize(left, category);
+      if (!size) return bad(`Could not read the tyre size "${left}"`);
+      const prices = right ? parsePriceList(right) : [];
+      if (!prices) return bad(`Could not read the price "${right}"`);
+      if (category === 'Scooty Tyres' && prices.length && /^[RF]$/.test(prices[0].label)) {
+        size += prices[0].label === 'R' ? ' (Rear)' : ' (Front)';
+        prices[0].label = '';
+      }
+      addRow({ ...row, brand, category, size, prices });
+    });
+
+    function addRow(row) {
+      const k = key(row.brand, row.size, row.category);
+      const hasPrice = row.prices.length > 0;
+      const suffix = / \((Rear|Front)\)$/;
+      let existing = findDuplicate(row.brand, row.size, undefined, row.category);
+      // A tyre first added as "90/90-12" with no price can later be filled in as "90/90-12 (Rear)".
+      if (!existing && hasPrice && row.category === 'Scooty Tyres' && suffix.test(row.size)) {
+        const plain = findDuplicate(row.brand, row.size.replace(suffix, ''), undefined, row.category);
+        if (plain && !C.hasPrice(plain) && !claimed.has(plain.id)) { existing = plain; row.rename = true; claimed.add(plain.id); }
+      }
+      if (seen.has(k)) {
+        row.status = 'dup-paste';
+        row.note = row.category === 'Scooty Tyres' && !suffix.test(row.size)
+          ? `Same size as line ${seen.get(k)} with no Rear/Front marked, ignored. Add Rear and Front with their prices later.`
+          : `Repeated in your list (line ${seen.get(k)}), ignored`;
+      }
+      else if (existing) {
+        seen.set(k, row.line);
+        row.existingId = existing.id;
+        const incoming = JSON.stringify([hasPrice ? row.prices[0].amount : null, row.prices.slice(1)]);
+        if (!C.hasPrice(existing) && hasPrice) {
+          row.status = 'fill';
+          row.note = row.rename ? `Price added to the existing "${existing.size}" entry (it becomes ${row.size})` : 'Price added to the existing entry (was "Ask for price")';
+        }
+        else if (!hasPrice) { row.status = C.hasPrice(existing) ? 'exists' : 'same'; row.note = C.hasPrice(existing) ? `Already in the list at ${C.formatPrices(existing, '')}, blank price ignored` : 'Already in the list without a price'; }
+        else if (incoming === pricesSig(existing)) { row.status = 'same'; row.note = 'Already in the list with these prices'; }
+        else if ($('baDupMode').value === 'update') { row.status = 'update'; row.note = `Prices change from ${C.formatPrices(existing, '')}`; }
+        else { row.status = 'exists'; row.note = `Already in the list at ${C.formatPrices(existing, '')}, skipped`; }
+      } else { seen.set(k, row.line); row.status = 'new'; row.note = hasPrice ? 'New tyre' : 'New tyre, no price yet (shows "Ask for price")'; }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  const rowPrices = r => C.formatPrices({ price: r.prices.length ? r.prices[0].amount : null, more: r.prices.slice(1) }, '');
+
+  function renderBulkAddPreview() {
+    baRows = parseBulkText($('baText').value);
+    if (!baRows.length) {
+      $('baPreviewCard').classList.add('hidden');
+      return flash($('baMsg'), 'err', 'Paste some tyres first.');
+    }
+    hide($('baMsg'));
+    const n = s => baRows.filter(r => r.status === s).length;
+    const parts = [`${n('new')} new`];
+    const askNew = baRows.filter(r => r.status === 'new' && !r.prices.length).length;
+    if (askNew) parts[0] += ` (${askNew} without a price → "Ask for price")`;
+    if (n('fill')) parts.push(`${n('fill')} price${n('fill') === 1 ? '' : 's'} added to existing tyres`);
+    if (n('update')) parts.push(`${n('update')} price update${n('update') === 1 ? '' : 's'}`);
+    if (n('exists') + n('same')) parts.push(`${n('exists') + n('same')} already in the list (skipped)`);
+    if (n('dup-paste')) parts.push(`${n('dup-paste')} repeated in your paste (ignored)`);
+    if (n('invalid')) parts.push(`${n('invalid')} line${n('invalid') === 1 ? '' : 's'} with problems`);
+    const toAdd = baRows.filter(r => ['new', 'update', 'fill'].includes(r.status));
+    const perCat = C.uniqueCategories(toAdd.map(r => ({ category: r.category })))
+      .map(c => `${c}: ${toAdd.filter(r => r.category === c).length}`);
+    $('baSummary').innerHTML = C.escapeHtml(parts.join(' · ')) +
+      (perCat.length ? `<br><span class="hint">By category: ${C.escapeHtml(perCat.join(' · '))}</span>` : '');
+    const colors = { new: 'var(--ok)', update: 'var(--warn)', fill: 'var(--ok)', exists: 'var(--warn)', same: '#6b7385', 'dup-paste': '#6b7385', invalid: 'var(--danger)' };
+    $('baRows').innerHTML = baRows.map(r => r.status === 'invalid'
+      ? `<tr><td>${r.line}</td><td colspan="4"><code>${C.escapeHtml(r.raw)}</code></td><td style="color:${colors.invalid}">${C.escapeHtml(r.note)}</td></tr>`
+      : `<tr><td>${r.line}</td><td>${C.escapeHtml(r.brand)}</td><td>${C.escapeHtml(r.category)}</td><td>${C.escapeHtml(r.size)}</td><td class="num">${C.escapeHtml(rowPrices(r))}</td><td style="color:${colors[r.status]}">${C.escapeHtml(r.note)}</td></tr>`
+    ).join('');
+    const count = toAdd.length;
+    $('baConfirmBtn').textContent = count ? `Add ${count} tyre${count === 1 ? '' : 's'} to list` : 'Nothing to add';
+    $('baConfirmBtn').disabled = !count;
+    $('baPreviewCard').classList.remove('hidden');
+  }
+
+  function confirmBulkAdd() {
+    // Re-check against the current list in case it changed since the preview.
+    baRows = parseBulkText($('baText').value);
+    let added = 0, updated = 0;
+    for (const r of baRows) {
+      const more = r.prices.slice(1);
+      const price = r.prices.length ? r.prices[0].amount : null;
+      if (r.status === 'new') {
+        const t = { id: C.makeId(), brand: r.brand, category: r.category, size: r.size, price };
+        if (more.length) t.more = more;
+        work.tyres.push(t); added++;
+      } else if (r.status === 'update' || r.status === 'fill') {
+        const t = work.tyres.find(x => x.id === r.existingId);
+        t.price = price;
+        if (r.rename) t.size = r.size;
+        if (more.length) t.more = more; else delete t.more;
+        updated++;
+      }
+    }
+    if (!added && !updated) return;
+    const skipped = baRows.length - added - updated;
+    work.tyres = C.sortTyres(work.tyres);
+    $('baText').value = '';
+    baRows = [];
+    $('baPreviewCard').classList.add('hidden');
+    renderAll();
+    const bits = [];
+    if (added) bits.push(`${added} tyre${added === 1 ? '' : 's'} added`);
+    if (updated) bits.push(`${updated} price${updated === 1 ? '' : 's'} updated`);
+    if (skipped) bits.push(`${skipped} line${skipped === 1 ? '' : 's'} skipped`);
+    flash($('baMsg'), 'ok', `${bits.join(', ')}. Click Save & publish to put them on the website.`, 15000);
+  }
+
+  $('baPreviewBtn').addEventListener('click', renderBulkAddPreview);
+  $('baConfirmBtn').addEventListener('click', confirmBulkAdd);
+  $('baDupMode').addEventListener('change', () => { if (!$('baPreviewCard').classList.contains('hidden')) renderBulkAddPreview(); });
+  $('baBrandFix').addEventListener('input', () => { if (!$('baPreviewCard').classList.contains('hidden')) renderBulkAddPreview(); });
+  $('baClearBtn').addEventListener('click', () => {
+    $('baText').value = '';
+    baRows = [];
+    $('baPreviewCard').classList.add('hidden');
+    hide($('baMsg'));
+  });
+
+  /* ---------- Shop logo ---------- */
+  function renderLogo() {
+    const logo = work.settings.logo || '';
+    $('logoPreview').src = logo;
+    $('logoPreview').classList.toggle('hidden', !logo);
+    $('logoEmpty').classList.toggle('hidden', !!logo);
+    $('logoRemove').classList.toggle('hidden', !logo);
+  }
+
+  // Shrinks the PNG so it stays small inside the database (transparency is kept).
+  function shrinkPng(img) {
+    for (const max of [500, 360, 240]) {
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/png');
+      if (url.length <= 300000) return url;
+    }
+    return null;
+  }
+
+  $('logoFile').addEventListener('change', e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.type !== 'image/png') { flash($('logoMsg'), 'err', 'Please choose a PNG file.', 6000); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const url = shrinkPng(img);
+        if (!url) { flash($('logoMsg'), 'err', 'This logo is too detailed. Please use a simpler or smaller PNG.', 8000); return; }
+        work.settings.logo = url;
+        renderAll();
+        flash($('logoMsg'), 'ok', 'Logo added. Click Save & publish to keep it.', 6000);
+      };
+      img.onerror = () => flash($('logoMsg'), 'err', 'That file could not be read as an image.', 6000);
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  $('logoRemove').addEventListener('click', () => {
+    work.settings.logo = '';
     renderAll();
   });
 
