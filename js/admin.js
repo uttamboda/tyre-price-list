@@ -561,22 +561,11 @@ import { usernameDomain } from './firebase-config.js';
 
   const isBrandHeading = h => /\b(prices?|rates?|list)\b/i.test(h) || /^brand\s*[:\-]/i.test(h);
 
-  // "235 65 17" → "235/65 R17", "145 R 12" → "145 R12", tractor "12 4 28" → "12.4-28", scooty "90 100 10" → "90/100-10"
-  function normalizeSize(left, category) {
-    const nums = left.match(/\d+(?:\.\d+)?/g) || [];
-    const hasR = /r/i.test(left);
-    const [a, b, c] = nums;
-    if (category === 'Tractor Tyres') {
-      if (nums.length === 3) return `${a}.${b}-${c}`;
-      if (nums.length === 2) return /^\d{3}$/.test(a) ? `${a[0]}.${a.slice(1)}-${b}` : `${a}-${b}`;
-    } else if (category === 'Scooty Tyres') {
-      if (nums.length === 3) return `${a}/${b}-${c}`;
-      if (nums.length === 2) return `${a}-${b}`;
-    } else {
-      if (nums.length === 3) return `${a}/${b} R${c}`;
-      if (nums.length === 2) return hasR ? `${a} R${b}` : `${a}-${b}`;
-    }
-    return null;
+  // The size is kept exactly as written in your list ("235 65 17", "145 R 12", "12 4 28", "90 100 10"),
+  // only with extra spaces tidied. A size needs at least two numbers.
+  function cleanSize(left) {
+    const size = C.cleanText(left);
+    return (size.match(/\d+(?:\.\d+)?/g) || []).length >= 2 ? size : null;
   }
 
   // Old simple format: "Brand, Size, Price" (comma, tab, | or ;)
@@ -598,6 +587,7 @@ import { usernameDomain } from './firebase-config.js';
     const seen = new Map();       // key → first line in this paste
     const brandNames = new Map(); // lower-case brand → spelling to use
     const claimed = new Set();    // priceless entries already filled in by an earlier line of this paste
+    const queue = [];             // parsed lines in order; checked against the list once the whole paste is read
     let brand = canonicalBrand($('baBrand').value);
     let category = C.DEFAULT_CATEGORY;
     // "Name read from the list = Name to use", one per line (e.g. headings say "PERFECT TYRE PRICE" but the brand is "Perfect Tyre").
@@ -617,14 +607,15 @@ import { usernameDomain } from './firebase-config.js';
       const line = raw.trim();
       if (!line) return;
       const row = { line: i + 1, raw: line };
-      const bad = note => rows.push({ ...row, status: 'invalid', note });
+      const bad = note => queue.push({ invalid: { ...row, status: 'invalid', note } });
+      const ready = r => queue.push({ row: r });
 
       if (!line.includes('=')) {
-        if (rows.length === 0 && /brand/i.test(line) && /price/i.test(line) && /[,\t|;]/.test(line)) return; // CSV header row
+        if (queue.length === 0 && /brand/i.test(line) && /price/i.test(line) && /[,\t|;]/.test(line)) return; // CSV header row
         const csv = parseCsvLine(line);
         if (csv) {
           if (csv.error) return bad(csv.error);
-          return addRow({ ...row, brand: useBrand(csv.brand), category, size: C.cleanText(csv.size), prices: csv.prices });
+          return ready({ ...row, brand: useBrand(csv.brand), category, size: C.cleanText(csv.size), prices: csv.prices });
         }
         const h = cleanHeading(line);
         if (!h) return;
@@ -644,32 +635,50 @@ import { usernameDomain } from './firebase-config.js';
       const left = line.slice(0, eq).trim();
       const right = line.slice(eq + 1).trim();
       if (!brand) return bad('No brand yet. Add a brand heading (for example "APOLLO TYRE PRICE") above it, or fill in the Brand box.');
-      let size = normalizeSize(left, category);
+      let size = cleanSize(left);
       if (!size) return bad(`Could not read the tyre size "${left}"`);
       const prices = right ? parsePriceList(right) : [];
       if (!prices) return bad(`Could not read the price "${right}"`);
       if (category === 'Scooty Tyres' && prices.length && /^[RF]$/.test(prices[0].label)) {
-        size += prices[0].label === 'R' ? ' (Rear)' : ' (Front)';
+        size += ' ' + prices[0].label;   // "90 100 10 R" (rear) / "90 100 10 F" (front), as in your list
         prices[0].label = '';
       }
-      addRow({ ...row, brand, category, size, prices });
+      ready({ ...row, brand, category, size, prices });
     });
+
+    // Scooty sizes repeated with no price and no R/F (e.g. two "90 90 12 =" lines) are both kept, and
+    // numbered so they can be told apart until you confirm which is Rear and which is Front.
+    const blanks = new Map();
+    queue.forEach(q => {
+      const r = q.row;
+      if (r && r.category === 'Scooty Tyres' && !r.prices.length && !/ [RF]$/.test(r.size)) {
+        const k = key(r.brand, r.size, r.category);
+        blanks.set(k, [...(blanks.get(k) || []), r]);
+      }
+    });
+    blanks.forEach(list => {
+      if (list.length < 2) return;
+      list.forEach((r, i) => { r.size = `${r.size} (confirm ${i + 1})`; r.toConfirm = true; });
+    });
+    queue.forEach(q => q.invalid ? rows.push(q.invalid) : addRow(q.row));
 
     function addRow(row) {
       const k = key(row.brand, row.size, row.category);
       const hasPrice = row.prices.length > 0;
-      const suffix = / \((Rear|Front)\)$/;
+      const suffix = / [RF]$/;
       let existing = findDuplicate(row.brand, row.size, undefined, row.category);
-      // A tyre first added as "90/90-12" with no price can later be filled in as "90/90-12 (Rear)".
+      // A tyre first added as "90/90-12" (or "90 90 12 (confirm 1)") with no price can later be
+      // filled in as "90 90 12 R" or "90 90 12 F".
       if (!existing && hasPrice && row.category === 'Scooty Tyres' && suffix.test(row.size)) {
-        const plain = findDuplicate(row.brand, row.size.replace(suffix, ''), undefined, row.category);
-        if (plain && !C.hasPrice(plain) && !claimed.has(plain.id)) { existing = plain; row.rename = true; claimed.add(plain.id); }
+        const base = row.size.replace(suffix, '').toUpperCase();
+        const plain = work.tyres.find(t => !C.hasPrice(t) && !claimed.has(t.id) &&
+          t.brand.toLowerCase() === row.brand.toLowerCase() && t.category === row.category &&
+          (t.size.toUpperCase() === base || t.size.toUpperCase().startsWith(base + ' (CONFIRM')));
+        if (plain) { existing = plain; row.rename = true; claimed.add(plain.id); }
       }
       if (seen.has(k)) {
         row.status = 'dup-paste';
-        row.note = row.category === 'Scooty Tyres' && !suffix.test(row.size)
-          ? `Same size as line ${seen.get(k)} with no Rear/Front marked, ignored. Add Rear and Front with their prices later.`
-          : `Repeated in your list (line ${seen.get(k)}), ignored`;
+        row.note = `Repeated in your list (line ${seen.get(k)}), ignored`;
       }
       else if (existing) {
         seen.set(k, row.line);
@@ -683,7 +692,7 @@ import { usernameDomain } from './firebase-config.js';
         else if (incoming === pricesSig(existing)) { row.status = 'same'; row.note = 'Already in the list with these prices'; }
         else if ($('baDupMode').value === 'update') { row.status = 'update'; row.note = `Prices change from ${C.formatPrices(existing, '')}`; }
         else { row.status = 'exists'; row.note = `Already in the list at ${C.formatPrices(existing, '')}, skipped`; }
-      } else { seen.set(k, row.line); row.status = 'new'; row.note = hasPrice ? 'New tyre' : 'New tyre, no price yet (shows "Ask for price")'; }
+      } else { seen.set(k, row.line); row.status = 'new'; row.note = hasPrice ? 'New tyre' : row.toConfirm ? 'New tyre, no price yet. The list doesn\'t say if it is Rear or Front, so it is marked "(confirm 1)" or "(confirm 2)" until you tell me which is which' : 'New tyre, no price yet (shows "Ask for price")'; }
       rows.push(row);
     }
     return rows;

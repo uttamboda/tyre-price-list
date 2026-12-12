@@ -38,16 +38,34 @@ const TyrePdf = (() => {
     canvas.width = Math.ceil(widest) + 4;
     canvas.height = lines.length * lineH + 6;
     ctx.font = font;              // resizing the canvas resets its settings
-    ctx.fillStyle = '#2f3a50';
+    ctx.fillStyle = '#33302b';
     ctx.textBaseline = 'middle';
     lines.forEach((l, i) => ctx.fillText(l, 2, 3 + lineH * i + lineH / 2));
     return { url: canvas.toDataURL('image/png'), w: canvas.width / PX_PER_MM, h: canvas.height / PX_PER_MM, lineMm: lineH / PX_PER_MM };
   }
 
-  function fileNameFor(date) {
-    const pad = n => String(n).padStart(2, '0');
-    return `Tyre-Price-List-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.pdf`;
+  // The downloaded file always has this name.
+  function fileNameFor() {
+    return 'PERFECT TYRE PRICE LIST.pdf';
   }
+
+  // Colours taken from the shop logo: black tyre, crimson banner, golden lettering.
+  const BLACK = [22, 22, 24];
+  const RED = [160, 24, 16];
+  const GOLD = [240, 166, 20];
+  const GOLD_PALE = [253, 243, 214];
+  const LINE = [222, 214, 198];
+  const MUTED = [130, 124, 114];
+
+  // These brands always get a column (even with no tyres yet), in this order; other brands follow alphabetically.
+  const BRAND_ORDER = ['PERFECT', 'KELLY', 'APOLLO', 'GOOD YEAR', 'YOKOHAMA'];
+  // Column name: upper case, without a trailing "Tyre" ("Perfect Tyre" is shown as PERFECT). Stored data is unchanged.
+  // Spaces are ignored when matching, so "Goodyear" and "Good Year" in the data both land in the GOOD YEAR column.
+  const brandName = b => String(b).trim().toUpperCase().replace(/\s+TYRES?$/, '');
+  const brandKey = b => brandName(b).replace(/\s+/g, '');
+  // Same size written slightly differently ("145 R 12" / "145R12", or "215 75 15 LT") is one row.
+  const sizeKey = size => (String(size).toUpperCase().replace(/\bLT\b/g, ' ').match(/\d+(?:\.\d+)?|[A-Z]+/g) || []).join(' ');
+  const MAX_BRANDS_PER_TABLE = 6; // more brands than this are split into further tables so columns stay readable
 
   function build(tyres, currency, logo) {
     const { jsPDF } = window.jspdf;
@@ -56,112 +74,146 @@ const TyrePdf = (() => {
 
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
-    const M = 15; // side margin
-    const BOTTOM = 18;
-    const now = new Date();
+    const M = 12; // side margin
+    const BOTTOM = 16;
 
-    // ----- Header layout: logo on the left; name, address, phone beside it -----
+    // ----- Header: shop name, address and phone on the left, logo on the right -----
     let logoBox = null;
     if (logo) {
       try {
         const p = doc.getImageProperties(logo);
-        let h = 24, w = h * p.width / p.height;
-        if (w > 40) { w = 40; h = w * p.height / p.width; }
+        let h = 26, w = h * p.width / p.height;
+        if (w > 42) { w = 42; h = w * p.height / p.width; }
         logoBox = { w, h };
       } catch (e) { logoBox = null; }
     }
-    const textX = logoBox ? M + logoBox.w + 5 : M;
-    const addr = addressImage(SHOP.address, pageW - M - textX);
-    const addrY = 18.5;
+    const textX = M;
+    const addr = addressImage(SHOP.address, pageW - 2 * M - (logoBox ? logoBox.w + 6 : 0));
+    const nameY = 17;
+    const addrY = nameY + 3;
     const phoneY = addrY + addr.h + 3.5;
-    const dividerY = Math.max(35, phoneY + 4);
-    const TOP = dividerY + 14; // space for header on every page
-
-    const NAVY = [31, 42, 68];
-    const ACCENT = [217, 72, 15];
-    const LINE = [222, 226, 232];
+    const dividerY = Math.max(8 + (logoBox ? logoBox.h : 0) + 3, phoneY + 4);
+    const TOP = dividerY + 15; // space for header on every page
 
     doc.setProperties({ title: 'Tyre Price List', subject: 'Tyre Price List' });
 
-    const groups = C.groupByBrand(tyres);
+    // ----- Organise the data: category → size → brand -----
+    // Brand columns: the fixed brands first (always shown), then any other brands alphabetically.
+    const headingOf = new Map(BRAND_ORDER.map(b => [brandKey(b), b]));   // column key → heading
+    const fixedKeys = BRAND_ORDER.map(brandKey);
+    const extra = [];
+    C.uniqueBrands(tyres).forEach(b => {
+      if (!headingOf.has(brandKey(b))) { headingOf.set(brandKey(b), brandName(b)); extra.push(brandKey(b)); }
+    });
+    extra.sort((a, b) => C.collator.compare(headingOf.get(a), headingOf.get(b)));
+    const brands = [...fixedKeys, ...extra];                    // column keys, in display order
+    const categories = C.uniqueCategories(tyres);
+    const brandChunks = [];
+    for (let i = 0; i < brands.length; i += MAX_BRANDS_PER_TABLE) brandChunks.push(brands.slice(i, i + MAX_BRANDS_PER_TABLE));
+
+    const priceText = t => {
+      if (!C.hasPrice(t)) return { content: C.NO_PRICE_TEXT, styles: { fontStyle: 'italic', fontSize: 8, textColor: MUTED } };
+      // Several prices for one size are stacked, one per line, so narrow columns still fit.
+      return pdfText(C.allPrices(t).map(p => C.formatPrice(p.amount, currency) + (p.label ? ' ' + p.label : '')).join('\n'));
+    };
+
     let y = TOP;
+    brandChunks.forEach(chunk => {
+      categories.forEach(category => {
+        const inCat = tyres.filter(t => t.category === category && chunk.includes(brandKey(t.brand)));
+        if (!inCat.length) return;
 
-    groups.forEach(group => {
-      // Don't leave a brand heading stranded at the bottom of a page.
-      const minNeeded = 9 + 8 + 7 + 8 * Math.min(3, group.tyres.length);
-      if (y + minNeeded > pageH - BOTTOM) {
-        doc.addPage();
-        y = TOP;
-      }
+        const lookup = new Map(inCat.map(t => [`${brandKey(t.brand)}|${sizeKey(t.size)}`, t]));
+        // One row per size. The size is shown as written in the price list (taken from the first brand column that has it).
+        const sizes = [];
+        const seen = new Set();
+        inCat.slice().sort((a, b) => C.compareSizes(a.size, b.size) || chunk.indexOf(brandKey(a.brand)) - chunk.indexOf(brandKey(b.brand))).forEach(t => {
+          const k = sizeKey(t.size);
+          if (!seen.has(k)) { seen.add(k); sizes.push(t.size); }
+        });
 
-      autoTable(doc, {
-        startY: y,
-        margin: { top: TOP, left: M, right: M, bottom: BOTTOM },
-        theme: 'grid',
-        showHead: 'everyPage',
-        head: [
-          [{ content: pdfText(group.brand), colSpan: 2, styles: { fillColor: NAVY, textColor: 255, fontSize: 11.5, fontStyle: 'bold', halign: 'left', cellPadding: { top: 3, bottom: 3, left: 4, right: 4 } } }],
-          [
-            { content: 'Tyre Size', styles: { halign: 'left' } },
-            { content: 'Price', styles: { halign: 'right' } }
-          ]
-        ],
-        body: C.groupByCategory(group.tyres).flatMap(cg => [
-          [{ content: pdfText(cg.category), colSpan: 2, styles: { fillColor: [255, 241, 232], textColor: ACCENT, fontStyle: 'bold', fontSize: 9.5, cellPadding: { top: 1.8, bottom: 1.8, left: 4, right: 4 } } }],
-          ...C.groupByRim(cg.category, cg.tyres).flatMap(rg => [
-            ...(rg.rim !== null ? [[{ content: `${rg.rim} inch`, colSpan: 2, styles: { fillColor: [244, 246, 250], textColor: [90, 100, 120], fontStyle: 'bold', fontSize: 8.5, cellPadding: { top: 1.4, bottom: 1.4, left: 4, right: 4 } } }]] : []),
-            ...rg.tyres.map(t => [
-              pdfText(t.size),
-              C.hasPrice(t)
-                ? pdfText(C.formatPrices(t, currency))
-                : { content: C.NO_PRICE_TEXT, styles: { fontStyle: 'italic', textColor: [140, 148, 160] } }
-            ])
-          ])
-        ]),
-        styles: { font: 'helvetica', fontSize: 10.5, textColor: [29, 36, 51], lineColor: LINE, lineWidth: 0.2, cellPadding: { top: 2.6, bottom: 2.6, left: 4, right: 4 } },
-        headStyles: { fillColor: [238, 241, 246], textColor: [90, 100, 120], fontStyle: 'bold', fontSize: 9 },
-        alternateRowStyles: { fillColor: [248, 249, 251] },
-        columnStyles: { 1: { halign: 'right', fontStyle: 'bold', cellWidth: 50 } },
-        willDrawCell: data => {
-          if (data.section === 'head' && data.row.index === 0 && data.pageNumber > 1) {
-            data.cell.text = [`${pdfText(group.brand)} (continued)`];
+        const cols = chunk.length + 1;
+        const body = [];
+        C.groupByRim(category, sizes.map(size => ({ size }))).forEach(rg => {
+          if (rg.rim !== null) {
+            body.push([{ content: `${rg.rim} INCH`, colSpan: cols, styles: { fillColor: GOLD_PALE, textColor: BLACK, fontStyle: 'bold', fontSize: 10, halign: 'left', cellPadding: { top: 1.8, bottom: 1.8, left: 3, right: 3 } } }]);
           }
-        }
+          rg.tyres.forEach(({ size }) => {
+            body.push([
+              pdfText(size),
+              ...chunk.map(b => {
+                const t = lookup.get(`${b}|${sizeKey(size)}`);
+                return t ? priceText(t) : { content: '-', styles: { textColor: [190, 184, 172] } };
+              })
+            ]);
+          });
+        });
+
+        // Don't leave a category heading stranded at the bottom of a page.
+        if (y + 40 > pageH - BOTTOM) { doc.addPage(); y = TOP; }
+
+        const sizeColW = 46;
+        const brandColW = (pageW - 2 * M - sizeColW) / chunk.length;
+        const columnStyles = { 0: { cellWidth: sizeColW, fontStyle: 'bold', halign: 'left' } };
+        chunk.forEach((_, i) => { columnStyles[i + 1] = { cellWidth: brandColW, halign: 'center' }; });
+
+        autoTable(doc, {
+          startY: y,
+          margin: { top: TOP, left: M, right: M, bottom: BOTTOM },
+          theme: 'grid',
+          showHead: 'everyPage',
+          rowPageBreak: 'avoid',
+          head: [
+            [{ content: pdfText(category === 'Scooty Tyres' ? 'Scooter Tyres' : category).toUpperCase(), colSpan: cols, styles: { fillColor: RED, textColor: 255, fontSize: 12, fontStyle: 'bold', halign: 'left', cellPadding: { top: 3, bottom: 3, left: 3, right: 3 } } }],
+            [
+              { content: 'TYRE SIZE', styles: { halign: 'left' } },
+              ...chunk.map(b => ({ content: pdfText(headingOf.get(b)), styles: { halign: 'center' } }))
+            ]
+          ],
+          body,
+          styles: { font: 'helvetica', fontSize: 10, textColor: BLACK, lineColor: LINE, lineWidth: 0.2, valign: 'middle', cellPadding: { top: 2.2, bottom: 2.2, left: 3, right: 3 } },
+          headStyles: { fillColor: BLACK, textColor: GOLD, fontStyle: 'bold', fontSize: chunk.length > 5 ? 7.5 : 9.5, lineColor: BLACK, cellPadding: chunk.length > 5 ? 1.5 : 3 },
+          columnStyles
+        });
+        y = doc.lastAutoTable.finalY + 9;
       });
-      y = doc.lastAutoTable.finalY + 8;
     });
 
     // Header and footer on every page.
     const pages = doc.getNumberOfPages();
     for (let i = 1; i <= pages; i++) {
       doc.setPage(i);
-      if (logoBox) doc.addImage(logo, 'PNG', M, 8 + (24 - logoBox.h) / 2, logoBox.w, logoBox.h, 'shoplogo');
+      if (logoBox) doc.addImage(logo, 'PNG', pageW - M - logoBox.w, 8, logoBox.w, logoBox.h, 'shoplogo');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(16);
-      doc.setTextColor(...NAVY);
-      doc.text(SHOP.name, textX, 15.5);
+      doc.setFontSize(17);
+      doc.setTextColor(...BLACK);
+      doc.text(SHOP.name, textX, nameY);
       doc.addImage(addr.url, 'PNG', textX, addrY, addr.w, addr.h, 'shopaddr');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10.5);
-      doc.setTextColor(...NAVY);
+      doc.setTextColor(...RED);
       doc.text('Phone: ' + SHOP.phone, textX, phoneY);
-      doc.setDrawColor(...ACCENT);
-      doc.setLineWidth(0.8);
+      doc.setDrawColor(...GOLD);
+      doc.setLineWidth(1);
       doc.line(M, dividerY, pageW - M, dividerY);
+      doc.setDrawColor(...RED);
+      doc.setLineWidth(0.4);
+      doc.line(M, dividerY + 1.6, pageW - M, dividerY + 1.6);
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(14);
-      doc.setTextColor(...NAVY);
-      doc.text('Tyre Price List', M, dividerY + 8);
+      doc.setFontSize(13);
+      doc.setTextColor(...BLACK);
+      doc.text('TYRE PRICE LIST', M, dividerY + 9.5);
 
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
-      doc.setTextColor(140, 148, 160);
-      doc.text(`Page ${i} of ${pages}`, pageW / 2, pageH - 9, { align: 'center' });
+      doc.setTextColor(...MUTED);
+      doc.text(`Page ${i} of ${pages}`, pageW / 2, pageH - 8, { align: 'center' });
     }
 
-    const fileName = fileNameFor(now);
+    const fileName = fileNameFor();
     const blob = doc.output('blob');
-    return { blob, fileName, brandCount: groups.length, tyreCount: tyres.length };
+    return { blob, fileName, brandCount: new Set(tyres.map(t => brandKey(t.brand))).size, tyreCount: tyres.length };
   }
 
   return { build };

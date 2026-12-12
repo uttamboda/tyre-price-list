@@ -68,13 +68,13 @@ const TyreCommon = (() => {
 
   // Rim size (inches) = the last number of the size: "235/65 R17" → 17, "90/100-10" → 10.
   function sizeNumbers(size) {
-    return (String(size).match(/\d+(?:\.\d+)?/g) || []).map(Number);
+    return (String(size).replace(/\(.*?\)/g, '').match(/\d+(?:\.\d+)?/g) || []).map(Number); // ignore notes like "(to confirm 1)"
   }
   function rimOf(size) {
     const n = sizeNumbers(size);
     return n.length ? n[n.length - 1] : null;
   }
-  const variantRank = size => /\(Rear\)/i.test(size) ? 1 : /\(Front\)/i.test(size) ? 2 : 0;
+  const variantRank = size => / R$/.test(size) ? 1 : / F$/.test(size) ? 2 : /\(confirm/i.test(size) ? 3 : 0; // scooty: R = rear, F = front
 
   // Smallest rim first, then width and profile; "Rear" before "Front".
   function compareSizes(a, b) {
@@ -182,7 +182,7 @@ const TyreCommon = (() => {
 
   return {
     normalizeData, makeId, cleanText, sortTyres, groupByBrand,
-    NO_PRICE_TEXT, hasPrice, groupByRim, DEFAULT_CATEGORY, CATEGORY_ORDER, uniqueCategories, groupByCategory, allPrices, formatPrices,
+    compareSizes, NO_PRICE_TEXT, hasPrice, groupByRim, DEFAULT_CATEGORY, CATEGORY_ORDER, uniqueCategories, groupByCategory, allPrices, formatPrices,
     uniqueBrands, uniqueSizes, formatNumber, formatPrice, formatDate,
     formatDateTime, escapeHtml, collator
   };
