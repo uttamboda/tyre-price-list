@@ -88,6 +88,7 @@ if (!isConfigured) {
   loadCatalog()
     .then(raw => {
       data = C.normalizeData(raw);
+      if (data.settings.logo) $('shopLogo').src = data.settings.logo;
       $('updated').textContent = data.updated ? `Last updated ${C.formatDate(data.updated)}` : '';
       renderChips();
       renderSizes();

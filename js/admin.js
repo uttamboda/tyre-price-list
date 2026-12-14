@@ -214,28 +214,33 @@ import { usernameDomain } from './firebase-config.js';
     $('adminCount').textContent = `${list.length} of ${work.tyres.length} tyres shown`;
 
     if (!list.length) {
-      $('adminRows').innerHTML = `<tr><td colspan="3" class="empty">${work.tyres.length ? 'No tyres match your search.' : 'No tyres yet. Add your first tyre above.'}</td></tr>`;
+      $('adminRows').innerHTML = `<tr><td colspan="3" class="empty">${work.tyres.length ? 'No tyres match your search.' : 'No tyres yet. Tap "Add one tyre" above, or use Bulk add.'}</td></tr>`;
       return;
     }
 
     $('adminRows').innerHTML = C.groupByBrand(list).map(g =>
       `<tr class="group"><td colspan="3">${C.escapeHtml(g.brand)}<span class="count">${g.tyres.length} size${g.tyres.length === 1 ? '' : 's'}</span></td></tr>` +
-      C.groupByCategory(g.tyres).map(cg => `<tr class="subgroup"><td colspan="3">${C.escapeHtml(cg.category)}</td></tr>` + cg.tyres.map(t => {
-        const o = before.get(t.id);
-        const isNew = !o;
-        const changed = isNew || o.brand !== t.brand || o.size !== t.size || o.category !== t.category || pricesSig(o) !== pricesSig(t);
-        const was = o && o.price !== t.price ? ` title="Was ${C.escapeHtml(C.hasPrice(o) ? C.formatNumber(o.price) : C.NO_PRICE_TEXT)}"` : '';
-        const extra = t.more && t.more.length ? `<div class="hint" style="margin:3px 0 0">+ ${C.escapeHtml(moreText(t))}</div>` : '';
-        return `<tr data-id="${C.escapeHtml(t.id)}" class="${changed ? 'changed' : ''} ${isNew ? 'is-new' : ''}">
-          <td>${C.escapeHtml(t.size)}</td>
-          <td class="num"><input class="price-input" type="text" inputmode="text" value="${C.escapeHtml(priceFieldText(t))}" placeholder="Ask for price" aria-label="Price for ${C.escapeHtml(t.brand)} ${C.escapeHtml(t.size)}"${was}>${extra}</td>
-          <td class="actions">
-            <button type="button" class="small" data-act="edit">Edit</button>
-            <button type="button" class="small danger" data-act="delete">Delete</button>
-          </td>
-        </tr>`;
-      }).join('')).join('')
+      C.groupByCategory(g.tyres).map(cg => `<tr class="subgroup"><td colspan="3">${C.escapeHtml(cg.category)}</td></tr>` +
+        C.groupByRim(cg.category, cg.tyres).map(rg =>
+          (rg.rim !== null ? `<tr class="rimgroup"><td colspan="3">${C.escapeHtml(String(rg.rim))} inch</td></tr>` : '') +
+          rg.tyres.map(row).join('')
+        ).join('')
+      ).join('')
     ).join('');
+
+    function row(t) {
+      const o = before.get(t.id);
+      const isNew = !o;
+      const changed = isNew || o.brand !== t.brand || o.size !== t.size || o.category !== t.category || pricesSig(o) !== pricesSig(t);
+      const was = o && o.price !== t.price ? ` title="Was ${C.escapeHtml(C.hasPrice(o) ? C.formatNumber(o.price) : C.NO_PRICE_TEXT)}"` : '';
+      // A size with two or more prices gets one box for each, so none of them is hidden.
+      const extra = (t.more || []).map((m, n) => `<input class="price-input" type="text" data-more="${n}" value="${C.escapeHtml(m.amount + (m.label ? ' ' + m.label : ''))}" aria-label="Price ${n + 2} for ${C.escapeHtml(t.brand)} ${C.escapeHtml(t.size)}">`).join('');
+      return `<tr data-id="${C.escapeHtml(t.id)}" class="tyre ${changed ? 'changed' : ''} ${isNew ? 'is-new' : ''}">
+        <td class="size">${C.escapeHtml(t.size)}</td>
+        <td class="num"><input class="price-input" type="text" inputmode="text" value="${C.escapeHtml(priceFieldText(t))}" placeholder="Add price" aria-label="Price for ${C.escapeHtml(t.brand)} ${C.escapeHtml(t.size)}"${was}>${extra}</td>
+        <td class="actions"><button type="button" class="small" data-act="edit" aria-label="Edit ${C.escapeHtml(t.brand)} ${C.escapeHtml(t.size)}">Edit</button></td>
+      </tr>`;
+    }
   }
 
   /* ---------- Tyre actions ---------- */
@@ -274,7 +279,7 @@ import { usernameDomain } from './firebase-config.js';
     const pf = parsePriceField($('addPrice').value);
     if (!brand || !size || !pf || pf.blank) return flash($('addMsg'), 'err', 'Please enter a brand, a size and a price. ' + PRICE_HELP);
     const category = $('addCategory').value || C.DEFAULT_CATEGORY;
-    if (findDuplicate(brand, size, undefined, category)) return flash($('addMsg'), 'err', `${brand} ${size} is already in the list under ${category}. Change its price in the table below.`);
+    if (findDuplicate(brand, size, undefined, category)) return flash($('addMsg'), 'err', `${brand} ${size} is already in the list under ${category}. Change its price in the Price list section.`);
     const tyre = { id: C.makeId(), brand, category, size, price: pf.amount };
     if (pf.label) tyre.priceLabel = pf.label;
     work.tyres.push(tyre);
@@ -291,10 +296,15 @@ import { usernameDomain } from './firebase-config.js';
     const id = e.target.closest('tr').dataset.id;
     const t = work.tyres.find(x => x.id === id);
     const pf = parsePriceField(e.target.value);
-    if (!pf) { e.target.value = priceFieldText(t); flash($('globalMsg'), 'err', PRICE_HELP); return; }
-    t.price = pf.blank ? null : pf.amount;
-    if (pf.blank || !pf.label) delete t.priceLabel; else t.priceLabel = pf.label;
-    if (pf.blank) delete t.more;
+    if (!pf) { e.target.value = e.target.defaultValue; flash($('globalMsg'), 'err', PRICE_HELP); return; }
+    // Work on the whole list of prices: an emptied box removes that price and the next one moves up.
+    const prices = C.hasPrice(t) ? C.allPrices(t) : [{ amount: null, label: '' }];
+    const n = e.target.dataset.more === undefined ? 0 : Number(e.target.dataset.more) + 1;
+    if (pf.blank) prices.splice(n, 1); else prices[n] = pf;
+    const [first, ...more] = prices;
+    t.price = first ? first.amount : null;
+    if (first && first.label) t.priceLabel = first.label; else delete t.priceLabel;
+    if (more.length) t.more = more.map(m => ({ amount: m.amount, label: m.label || '' })); else delete t.more;
     renderTable();
     renderBulk();
     updateSaveBar();
@@ -305,20 +315,22 @@ import { usernameDomain } from './firebase-config.js';
     if (!btn) return;
     const id = btn.closest('tr').dataset.id;
     const t = work.tyres.find(x => x.id === id);
-    if (btn.dataset.act === 'delete') {
-      if (!confirm(`Delete ${t.brand} ${t.size}?`)) return;
-      work.tyres = work.tyres.filter(x => x.id !== id);
-      renderAll();
-    } else {
-      editingId = id;
-      $('editBrand').value = t.brand;
-      $('editSize').value = t.size;
-      $('editPrice').value = priceFieldText(t);
-      $('editCategory').value = t.category;
-      $('editMore').value = moreText(t);
-      hide($('editMsg'));
-      $('editDialog').showModal();
-    }
+    editingId = id;
+    $('editBrand').value = t.brand;
+    $('editSize').value = t.size;
+    $('editPrice').value = priceFieldText(t);
+    $('editCategory').value = t.category;
+    $('editMore').value = moreText(t);
+    hide($('editMsg'));
+    $('editDialog').showModal();
+  }
+
+  function deleteEditing() {
+    const t = work.tyres.find(x => x.id === editingId);
+    if (!confirm(`Delete ${t.brand} ${t.size}?`)) return;
+    work.tyres = work.tyres.filter(x => x.id !== editingId);
+    $('editDialog').close();
+    renderAll();
   }
 
   function onEditSubmit(e) {
@@ -382,7 +394,7 @@ import { usernameDomain } from './firebase-config.js';
     }
     renderAll();
     const label = $('bulkBrand').value || 'all brands';
-    flash($('bulkMsg'), 'ok', `Updated ${targets.length} prices for ${label}. Check them in the Tyres tab, then click Save & publish.`, 10000);
+    flash($('bulkMsg'), 'ok', `Updated ${targets.length} prices for ${label}. Check them in Price list, then click Save & publish.`, 10000);
   }
 
   /* ---------- PDF ---------- */
@@ -479,6 +491,7 @@ import { usernameDomain } from './firebase-config.js';
   function selectTab(name) {
     document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
     document.querySelectorAll('.panel').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== name));
+    window.scrollTo(0, 0);
   }
 
   /* ---------- Wire up ---------- */
@@ -502,6 +515,7 @@ import { usernameDomain } from './firebase-config.js';
   $('adminRows').addEventListener('click', onTableClick);
   $('editForm').addEventListener('submit', onEditSubmit);
   $('editCancel').addEventListener('click', () => $('editDialog').close());
+  $('editDelete').addEventListener('click', deleteEditing);
 
   $('bulkForm').addEventListener('submit', applyBulk);
   $('bulkBrand').addEventListener('change', renderBulk);
@@ -737,7 +751,7 @@ import { usernameDomain } from './firebase-config.js';
       (perCat.length ? `<br><span class="hint">By category: ${C.escapeHtml(perCat.join(' · '))}</span>` : '');
     const colors = { new: 'var(--ok)', update: 'var(--warn)', fill: 'var(--ok)', exists: 'var(--warn)', same: '#6b7385', 'dup-paste': '#6b7385', invalid: 'var(--danger)' };
     $('baRows').innerHTML = baRows.map(r => r.status === 'invalid'
-      ? `<tr><td>${r.line}</td><td colspan="4"><code>${C.escapeHtml(r.raw)}</code></td><td style="color:${colors.invalid}">${C.escapeHtml(r.note)}</td></tr>`
+      ? `<tr class="bad"><td>${r.line}</td><td colspan="4"><code>${C.escapeHtml(r.raw)}</code></td><td style="color:${colors.invalid}">${C.escapeHtml(r.note)}</td></tr>`
       : `<tr><td>${r.line}</td><td>${C.escapeHtml(r.brand)}</td><td>${C.escapeHtml(r.category)}</td><td>${C.escapeHtml(r.size)}</td><td class="num">${C.escapeHtml(rowPrices(r))}</td><td style="color:${colors[r.status]}">${C.escapeHtml(r.note)}</td></tr>`
     ).join('');
     const count = toAdd.length;
@@ -796,6 +810,7 @@ import { usernameDomain } from './firebase-config.js';
   function renderLogo() {
     const logo = work.settings.logo || '';
     $('logoPreview').src = logo;
+    $('shopLogo').src = logo || 'img/logo.png';
     $('logoPreview').classList.toggle('hidden', !logo);
     $('logoEmpty').classList.toggle('hidden', !!logo);
     $('logoRemove').classList.toggle('hidden', !logo);

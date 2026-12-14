@@ -2,27 +2,35 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <title>Admin · Tyre Price List</title>
+  <meta name="theme-color" content="#161618">
+  <title>Admin · Perfect Alignment &amp; Tyre</title>
+  <link rel="icon" href="img/logo.png">
+  <link rel="apple-touch-icon" href="img/logo.png">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/admin.css">
 </head>
-<body>
-  <header class="topbar">
+<body class="admin">
+  <header class="shopbar">
     <div class="wrap">
-      <div>
-        <h1>Tyre Price List · Admin</h1>
+      <img id="shopLogo" class="shop-logo" src="img/logo.png" alt="Perfect Alignment &amp; Tyre logo">
+      <div class="shop-name">
+        <h1>Perfect Alignment &amp; Tyre</h1>
         <div class="sub" id="connStatus">Not logged in</div>
       </div>
-      <a href="./" target="_blank" rel="noopener">View public site ↗</a>
+      <a class="site-link" href="./" target="_blank" rel="noopener">View site ↗</a>
     </div>
   </header>
 
   <main class="wrap">
     <!-- Login -->
-    <section class="card hidden" id="loginCard" style="max-width:420px; margin:30px auto">
+    <section class="card hidden" id="loginCard">
+      <img class="login-logo" src="img/logo.png" alt="">
       <h2>Admin login</h2>
-      <form id="loginForm" class="row" style="display:flex; flex-direction:column; gap:12px">
+      <p class="hint" lang="gu">ભક્તિનગર સર્કલ, સનાળા બાયપાસ, યામાહા શો-રૂમ ની બાજુમાં, મોરબી - 363641</p>
+      <p class="hint">Phone: 9499564234</p>
+      <form id="loginForm">
         <div class="field">
           <label for="username">Username</label>
           <input type="text" id="username" required autocomplete="username" spellcheck="false" autocapitalize="off">
@@ -31,7 +39,7 @@
           <label for="password">Password</label>
           <input type="password" id="password" required autocomplete="current-password">
         </div>
-        <button type="submit" class="dark" id="loginBtn">Log in</button>
+        <button type="submit" class="primary block" id="loginBtn">Log in</button>
       </form>
       <div id="loginMsg" class="notice hidden"></div>
     </section>
@@ -41,31 +49,26 @@
       <p class="hint" id="startText" style="margin:0"><span class="spin"></span> Loading…</p>
     </section>
 
-    <!-- Connected state -->
-    <section class="card hidden" id="connectedCard">
-      <div class="controls" style="justify-content:space-between; align-items:center">
-        <div><span class="pill ok">Logged in</span> <span id="connectedTo"></span></div>
-        <div style="display:flex; gap:8px">
-          <button type="button" class="small" id="reloadBtn">Reload</button>
-          <button type="button" class="small danger" id="logoutBtn">Log out</button>
-        </div>
-      </div>
-      <div id="globalMsg" class="notice hidden"></div>
-    </section>
-
     <div id="app" class="hidden">
-      <nav class="tabs" role="tablist">
-        <button class="tab" role="tab" data-tab="tyres" aria-selected="true">Tyres</button>
-        <button class="tab" role="tab" data-tab="bulkadd" aria-selected="false">Bulk add tyres</button>
-        <button class="tab" role="tab" data-tab="bulk" aria-selected="false">Bulk price change</button>
-        <button class="tab" role="tab" data-tab="pdf" aria-selected="false">Generate PDF</button>
-        <button class="tab" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+      <div id="globalMsg" class="notice hidden"></div>
+
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button type="button" class="tab" role="tab" data-tab="tyres" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Price list</span></button>
+        <button type="button" class="tab" role="tab" data-tab="bulkadd" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>Bulk add</span></button>
+        <button type="button" class="tab" role="tab" data-tab="bulk" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V5M7 5 4 8M7 5l3 3M17 4v15M17 19l-3-3M17 19l3-3"/></svg><span>Bulk price change</span></button>
+        <button type="button" class="tab" role="tab" data-tab="pdf" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg><span>PDF</span></button>
+        <button type="button" class="tab" role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span></button>
       </nav>
 
-      <!-- TYRES -->
+      <!-- PRICE LIST -->
       <div class="panel" data-panel="tyres">
-        <section class="card">
-          <h2>Add a tyre</h2>
+        <div class="page-head">
+          <h2>Price list</h2>
+          <p>Type in a price box to change it, then press <strong>Save &amp; publish</strong>. Use <strong>Edit</strong> to change or delete a tyre.</p>
+        </div>
+
+        <details class="add-one">
+          <summary>＋ Add one tyre</summary>
           <form id="addForm" class="controls" autocomplete="off">
             <div class="field" style="flex:1 1 160px">
               <label for="addBrand">Brand</label>
@@ -83,47 +86,39 @@
               <label for="addPrice">Price</label>
               <input type="text" id="addPrice" required placeholder="e.g. 3400 or 3400 TT" autocomplete="off">
             </div>
-            <button type="submit" class="primary">Add tyre</button>
+            <button type="submit" class="primary block">Add tyre</button>
           </form>
           <div id="addMsg" class="notice hidden"></div>
           <datalist id="brandList"></datalist>
           <datalist id="sizeList"></datalist>
-        </section>
+        </details>
 
-        <section class="card">
-          <div class="controls">
-            <div class="field grow">
-              <label for="adminSearch">Search</label>
-              <input type="search" id="adminSearch" placeholder="Brand or size">
-            </div>
-            <div class="field" style="min-width:170px">
-              <label for="adminBrand">Brand</label>
-              <select id="adminBrand"><option value="">All brands</option></select>
-            </div>
-          </div>
-          <p class="hint" style="margin:12px 0 0">Change a price by typing in the price box. Click <strong>Save &amp; publish</strong> at the bottom when you're done.</p>
-        </section>
+        <div class="filters">
+          <input type="search" id="adminSearch" placeholder="Search size or brand" aria-label="Search size or brand">
+          <select id="adminBrand" aria-label="Brand"><option value="">All brands</option></select>
+        </div>
 
         <div class="meta"><span id="adminCount"></span></div>
 
-        <section class="card" style="padding:0; overflow:hidden">
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Tyre size</th><th class="num">Price</th><th class="num">Actions</th></tr>
-              </thead>
-              <tbody id="adminRows"></tbody>
-            </table>
-          </div>
+        <section class="card flush">
+          <table class="tyre-table">
+            <tbody id="adminRows"></tbody>
+          </table>
         </section>
       </div>
 
-      <!-- BULK ADD -->
+      <!-- ADD TYRES -->
       <div class="panel hidden" data-panel="bulkadd">
+        <div class="page-head">
+          <h2>Bulk add tyres</h2>
+          <p>Add many tyres at once by pasting a whole price list from WhatsApp.</p>
+        </div>
+
         <section class="card">
-          <h2>Bulk Add Tyres</h2>
-          <p class="hint">Paste a whole brand price list, for example the one you send on WhatsApp. The system reads the brand heading, the category headings and each size with its price(s):</p>
-          <pre style="background:#f4f6f9; border-radius:8px; padding:10px 12px; margin:0 0 12px; font-size:.85rem; overflow-x:auto">*🔥 APOLLO TYRE PRICE 🔥*
+          <h3>Paste your price list</h3>
+          <details>
+            <summary>How should the list look?</summary>
+          <pre>*🔥 APOLLO TYRE PRICE 🔥*
 *👉🏻 Car 17 🚗*
 235 65 17 = 11500/10800        ← two prices for one size
 *👉🏻 LT 🚚*
@@ -131,20 +126,22 @@
 *👉🏻 Activa 🛵*
 90 100 10 = 1550 R              ← R = rear, F = front</pre>
           <p class="hint">Headings starting with <strong>Car</strong>, <strong>LT</strong>, <strong>Tractor</strong> or <strong>Activa/Scooty</strong> become Car, LT, Tractor and Scooty Tyres. Any other heading becomes its own category. You can paste several brands in one go. Sizes with no price are still added and show <strong>Ask for price</strong>; paste the same size again later with its price and it fills the existing entry in. The simple <code>Brand, Size, Price</code> lines (one per line) also still work.</p>
+          </details>
+          <div class="field">
+            <label for="baText">Tyres to add</label>
+            <textarea id="baText" rows="14" spellcheck="false" placeholder="Paste the price list here" style="width:100%; min-height:220px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:.9rem; resize:vertical"></textarea>
+          </div>
           <div class="field" style="max-width:320px; margin-bottom:12px">
             <label for="baBrand">Brand (only needed if your paste has no brand heading)</label>
             <input type="text" id="baBrand" list="brandList" placeholder="e.g. Apollo" autocomplete="off">
           </div>
+          <details>
+            <summary>More options</summary>
           <div class="field" style="max-width:420px; margin-bottom:12px">
             <label for="baBrandFix">Brand name corrections (one per line: name read from heading = name to use)</label>
             <textarea id="baBrandFix" rows="2" spellcheck="false" style="width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit">Perfect = Perfect Tyre</textarea>
             <span class="hint">A heading like "PERFECT TYRE PRICE" is read as "Perfect" (the word "Tyre" is removed from headings). This line keeps your brand as "Perfect Tyre".</span>
           </div>
-          <div class="field">
-            <label for="baText">Tyres to add</label>
-            <textarea id="baText" rows="14" spellcheck="false" placeholder="Paste the price list here" style="width:100%; min-height:220px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:.9rem; resize:vertical"></textarea>
-          </div>
-          <div class="controls" style="margin-top:12px; align-items:flex-end">
             <div class="field" style="flex:1 1 260px">
               <label for="baDupMode">If a tyre (same brand and size) is already in the list</label>
               <select id="baDupMode">
@@ -152,8 +149,10 @@
                 <option value="update">Update its price to the new one</option>
               </select>
             </div>
-            <button type="button" id="baPreviewBtn">Preview</button>
+          </details>
+          <div class="btn-row">
             <button type="button" class="link" id="baClearBtn">Clear</button>
+            <button type="button" class="dark grow" id="baPreviewBtn">Check the list</button>
           </div>
           <div id="baMsg" class="notice hidden"></div>
         </section>
@@ -161,24 +160,26 @@
         <section class="card hidden" id="baPreviewCard">
           <h2>Preview</h2>
           <div class="summary" id="baSummary"></div>
-          <div class="table-wrap" style="max-height:420px; overflow:auto; margin-top:12px">
-            <table>
+          <div class="table-wrap preview">
+            <table class="ba-table">
               <thead><tr><th>#</th><th>Brand</th><th>Category</th><th>Tyre size</th><th class="num">Price(s)</th><th>Result</th></tr></thead>
               <tbody id="baRows"></tbody>
             </table>
           </div>
           <div style="margin-top:14px">
-            <button type="button" class="primary" id="baConfirmBtn">Add to list</button>
+            <button type="button" class="primary block" id="baConfirmBtn">Add to list</button>
           </div>
           <p class="hint" style="margin:10px 0 0">This adds the tyres to the list on this page only. Then click <strong>Save &amp; publish</strong> at the bottom to put them on the website.</p>
         </section>
       </div>
 
-      <!-- BULK -->
+      <!-- CHANGE PRICES -->
       <div class="panel hidden" data-panel="bulk">
+        <div class="page-head">
+          <h2>Bulk price change</h2>
+          <p>Raise or lower many prices at once. Nothing goes live until you press <strong>Save &amp; publish</strong>.</p>
+        </div>
         <section class="card">
-          <h2>Change many prices at once</h2>
-          <p class="hint">For example, raise all Bridgestone prices by 5%. You can check the new prices in the Tyres tab before you save.</p>
           <form id="bulkForm" class="controls">
             <div class="field" style="flex:1 1 170px">
               <label for="bulkBrand">Brand</label>
@@ -208,7 +209,7 @@
                 <option value="100">100</option>
               </select>
             </div>
-            <button type="submit" class="primary">Apply</button>
+            <button type="submit" class="primary block">Apply to all chosen tyres</button>
           </form>
           <div id="bulkInfo" class="hint" style="margin-top:10px"></div>
           <div id="bulkMsg" class="notice hidden"></div>
@@ -217,10 +218,11 @@
 
       <!-- PDF -->
       <div class="panel hidden" data-panel="pdf">
+        <div class="page-head">
+          <h2>PDF price list</h2>
+          <p>Make the price list to download or send on WhatsApp.</p>
+        </div>
         <section class="card">
-          <h2>Generate a PDF price list</h2>
-          <p class="hint">Choose the brands and sizes to include, then create the PDF to download or share on WhatsApp.</p>
-
           <div class="subhead">
             <h3>Brands</h3>
             <div class="tools">
@@ -230,28 +232,32 @@
           </div>
           <div class="checklist" id="pdfBrands"></div>
 
-          <div class="subhead">
-            <h3>Sizes</h3>
-            <div class="tools">
-              <input type="search" id="pdfSizeFilter" placeholder="Filter sizes" style="width:160px; padding:6px 10px">
-              <button type="button" class="link" id="pdfSizesAll">Select all</button>
-              <button type="button" class="link" id="pdfSizesNone">Clear</button>
+          <details>
+            <summary>Choose tyre sizes (optional)</summary>
+            <input type="search" id="pdfSizeFilter" placeholder="Search sizes" aria-label="Search sizes">
+            <div class="subhead">
+              <div class="tools">
+                <button type="button" class="link" id="pdfSizesAll">Select all</button>
+                <button type="button" class="link" id="pdfSizesNone">Clear</button>
+              </div>
             </div>
-          </div>
-          <div class="checklist" id="pdfSizes"></div>
+            <div class="checklist" id="pdfSizes"></div>
+          </details>
 
           <div class="summary" id="pdfSummary"></div>
           <div id="pdfDirty" class="notice warn hidden">You have unsaved changes. The PDF will use the prices shown here. Save &amp; publish to update the website as well.</div>
-          <div style="margin-top:14px">
-            <button type="button" class="primary" id="pdfGenerate">Generate PDF</button>
-          </div>
+          <button type="button" class="primary block" id="pdfGenerate">Create PDF</button>
         </section>
       </div>
 
       <!-- SETTINGS -->
       <div class="panel hidden" data-panel="settings">
-        <section class="card">
+        <div class="page-head">
           <h2>Settings</h2>
+          <p>Currency, shop logo and your login.</p>
+        </div>
+        <section class="card">
+          <h3>Currency</h3>
           <form id="settingsForm" class="controls">
             <div class="field" style="flex:0 1 220px">
               <label for="currency">Currency shown before prices</label>
@@ -263,8 +269,8 @@
         </section>
 
         <section class="card">
-          <h2>Shop logo</h2>
-          <p class="hint">Upload your logo as a PNG file. It is printed at the top-left of every page of the PDF price list, next to the shop name, address and phone number.</p>
+          <h3>Shop logo</h3>
+          <p class="hint">Upload your logo as a PNG file. It is printed at the top-right of the PDF price list, next to the shop name, address and phone number.</p>
           <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap">
             <div id="logoBox" style="width:140px; height:96px; border:1px dashed #b8c0cc; border-radius:8px; display:flex; align-items:center; justify-content:center; background:#fff; overflow:hidden">
               <img id="logoPreview" alt="Shop logo" class="hidden" style="max-width:100%; max-height:100%">
@@ -277,6 +283,14 @@
           </div>
           <div id="logoMsg" class="notice hidden"></div>
           <p class="hint" style="margin-top:10px">After choosing a logo, click <strong>Save &amp; publish</strong> at the bottom to keep it.</p>
+        </section>
+        <section class="card" id="connectedCard">
+          <h3>Your account</h3>
+          <p class="hint">Logged in as <strong id="connectedTo"></strong></p>
+          <div class="btn-row">
+            <button type="button" class="grow" id="reloadBtn">Reload list</button>
+            <button type="button" class="danger grow" id="logoutBtn">Log out</button>
+          </div>
         </section>
       </div>
     </div>
@@ -305,9 +319,10 @@
         <div class="field"><label for="editMore">Other prices for this size (optional)</label><input type="text" id="editMore" placeholder="e.g. 10800 / 3600 TT" autocomplete="off"></div>
       </div>
       <div id="editMsg" class="notice err hidden"></div>
+      <button type="button" class="danger block" id="editDelete">Delete this tyre</button>
       <div class="buttons">
         <button type="button" id="editCancel">Cancel</button>
-        <button type="submit" class="primary" value="save">Update</button>
+        <button type="submit" class="primary" value="save">Save changes</button>
       </div>
     </form>
   </dialog>

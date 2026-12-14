@@ -1,0 +1,123 @@
+/* Admin page only. Designed for phones first; loaded after style.css. */
+body.admin {
+  --bg: #f6f3ec;
+  --ink: #161618;
+  --muted: #6f6a60;
+  --line: #e7e0d0;
+  --brand: #161618;
+  --accent: #a01810;
+  --gold: #f0a614;
+  --gold-pale: #fdf3d6;
+  --radius: 14px;
+  font-size: 16px;
+}
+.admin .wrap { max-width: 640px; }
+.admin main.wrap { padding: 14px 12px calc(170px + env(safe-area-inset-bottom)); }
+
+/* Shop header */
+.shopbar { background: var(--brand); color: #fff; border-bottom: 4px solid var(--gold); box-shadow: 0 3px 0 var(--accent); padding: calc(10px + env(safe-area-inset-top)) 12px 10px; }
+.shopbar .wrap { display: flex; align-items: center; gap: 10px; }
+.shop-logo { width: 54px; height: 54px; object-fit: contain; background: #fff; border-radius: 12px; padding: 3px; flex: none; }
+.shop-name { flex: 1; min-width: 0; }
+.shopbar h1 { margin: 0; font-size: 1.02rem; line-height: 1.25; color: var(--gold); }
+.shopbar .sub { font-size: .78rem; color: #cfc9bd; }
+.site-link { color: #fff; font-size: .78rem; text-decoration: none; border: 1px solid #55514a; border-radius: 999px; padding: 6px 10px; white-space: nowrap; }
+
+/* Cards, headings, forms */
+.admin .card { padding: 16px; margin-bottom: 14px; }
+.admin .card.flush { padding: 0; }
+.admin h2 { margin: 0; font-size: 1.3rem; }
+.admin h3 { margin: 0 0 12px; font-size: 1.02rem; }
+.page-head { margin: 4px 2px 14px; }
+.page-head p { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
+.admin input[type="text"], .admin input[type="number"], .admin input[type="password"], .admin input[type="search"], .admin select, .admin textarea {
+  font: inherit; font-size: 16px; /* 16px stops iPhones zooming in on tap */
+  min-height: 46px; width: 100%; border: 1px solid #d5cdbb; border-radius: 10px; background: #fff; color: var(--ink);
+}
+.admin textarea { padding: 10px 12px; }
+.admin input:focus, .admin select:focus, .admin textarea:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+.admin button { min-height: 44px; border-radius: 10px; }
+.admin button.primary { background: var(--accent); border-color: var(--accent); }
+.admin button.dark { background: var(--brand); border-color: var(--brand); }
+.admin button.link { color: var(--accent); min-height: 36px; }
+.admin button.block { width: 100%; min-height: 50px; margin-top: 4px; }
+.admin .controls, .admin #loginForm { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.admin .controls .field { flex: none !important; }
+.admin .field { margin-bottom: 0; max-width: none !important; }
+.admin .card > .field, .admin details > .field { margin-bottom: 12px; }
+.admin .field label { font-size: .85rem; }
+.btn-row { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.btn-row .grow { flex: 1; }
+details { border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; margin: 12px 0; }
+summary { cursor: pointer; font-weight: 600; font-size: .92rem; padding: 12px 0; }
+details[open] { padding-bottom: 12px; }
+.admin pre { background: var(--bg); border-radius: 8px; padding: 10px 12px; font-size: .8rem; overflow-x: auto; }
+
+/* Login */
+#loginCard { max-width: 420px; margin: 18px auto; text-align: center; }
+#loginCard form { text-align: left; margin-top: 16px; }
+.login-logo { width: 150px; height: 150px; object-fit: contain; }
+#loginCard .hint { margin: 4px 0 0; }
+
+/* Messages stay in view wherever you have scrolled */
+#globalMsg { position: fixed; top: 10px; left: 12px; right: 12px; max-width: 616px; margin: 0 auto; z-index: 30; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+
+/* Bottom menu */
+.admin .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 0; overflow: visible; background: #fff; border-top: 1px solid var(--line); border-bottom: 0; padding: 0 max(0px, calc((100% - 640px) / 2)) env(safe-area-inset-bottom); }
+.admin .tab { flex-direction: column; justify-content: flex-start; gap: 3px; min-height: 66px; padding: 8px 2px 6px; margin: 0; border: 0; border-top: 3px solid transparent; border-radius: 0; font-size: .68rem; line-height: 1.15; white-space: normal; text-align: center; color: var(--muted); }
+.admin .tab svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.admin .tab[aria-selected="true"] { color: var(--accent); border-top-color: var(--accent); background: #fbeeec; }
+
+/* Save bar sits just above the menu */
+.admin .savebar { bottom: calc(66px + env(safe-area-inset-bottom)); background: var(--gold-pale); color: var(--ink); border-top: 2px solid var(--gold); padding: 8px 12px; }
+.admin .savebar .wrap { flex-wrap: nowrap; }
+.admin .savebar span#saveText { font-size: .8rem; font-weight: 600; min-width: 0; }
+.admin .savebar button:not(.primary) { background: #fff; color: var(--ink); border-color: #d5cdbb; }
+
+/* Price list */
+.filters { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+.tyre-table, .tyre-table tbody, .tyre-table tr:not(.tyre), .tyre-table tr:not(.tyre) td { display: block; }
+.tyre-table tr.tyre { display: grid; grid-template-columns: minmax(0, 1fr) 108px auto; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.admin .tyre-table tr.tyre td { padding: 0; border: 0; background: none; }
+.admin .tyre-table tr.tyre.changed { background: var(--changed); }
+.tyre-table tr.is-new { box-shadow: inset 3px 0 0 var(--ok); }
+.tyre-table td.size { font-weight: 600; overflow-wrap: anywhere; }
+.admin .tyre-table td input.price-input { max-width: none; text-align: right; min-height: 42px; }
+.tyre-table .hint { font-size: .75rem; color: var(--muted); margin-top: 2px; }
+.admin .tyre-table button.small { min-height: 42px; }
+.admin tr.group td { background: var(--brand); color: var(--gold); border: 0; }
+.tyre-table tr.group:first-child td { border-radius: 13px 13px 0 0; }
+.admin tr.group td .count { color: #cfc9bd; }
+.admin tr.subgroup td { background: var(--accent); color: #fff; }
+.admin tr.rimgroup td { background: var(--gold-pale); color: var(--ink); }
+
+/* PDF choices and pasted-list preview */
+.admin .checklist { max-height: 230px; }
+.admin .check { min-height: 44px; padding: 8px 12px; }
+.admin .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.admin .check:has(input:checked) { border-color: var(--accent); background: #fbeeec; }
+.preview { max-height: 420px; overflow: auto; margin-bottom: 12px; }
+.ba-table thead { display: none; }
+.ba-table, .ba-table tbody { display: block; }
+.ba-table tr { display: flex; flex-wrap: wrap; column-gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ba-table td { padding: 0; border: 0; text-align: left; font-size: .85rem; }
+.ba-table td:first-child { display: none; }
+.ba-table td:nth-child(4), .ba-table td:nth-child(5) { font-weight: 700; }
+.ba-table td:last-child, .ba-table tr.bad td { flex-basis: 100%; overflow-wrap: anywhere; }
+
+/* Pop-ups open from the bottom of a phone screen */
+.admin dialog { max-height: 92vh; border-radius: 16px; }
+.admin dialog h2 { margin-bottom: 14px; }
+.admin dialog .buttons button { flex: 1; }
+.admin dialog button.block { margin-top: 14px; }
+@media (max-width: 600px) {
+  .admin dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0; }
+}
+
+/* "Add one tyre" button on the price list; opens into the form */
+.admin details.add-one { background: #fff; border: 2px solid var(--accent); border-radius: var(--radius); margin: 0 0 12px; padding: 0 14px; }
+.admin details.add-one summary { color: var(--accent); font-size: 1rem; text-align: center; list-style: none; padding: 12px 0; }
+.admin details.add-one summary::-webkit-details-marker { display: none; }
+.admin details.add-one[open] { padding-bottom: 14px; }
+
+.admin .tyre-table td input.price-input + input.price-input { margin-top: 6px; }

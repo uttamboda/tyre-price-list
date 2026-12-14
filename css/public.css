@@ -1,0 +1,47 @@
+/* Public price list. Designed for phones first; loaded after style.css. */
+body.public {
+  --bg: #f6f3ec;
+  --ink: #161618;
+  --muted: #6f6a60;
+  --line: #e7e0d0;
+  --accent: #a01810;
+  --gold: #f0a614;
+  --gold-pale: #fdf3d6;
+  --radius: 14px;
+  font-size: 16px;
+}
+.public .wrap { max-width: 640px; }
+.public main.wrap { padding: 14px 12px 20px; }
+
+.shop { background: #161618; color: #fff; text-align: center; border-bottom: 4px solid var(--gold); box-shadow: 0 3px 0 var(--accent); padding: calc(16px + env(safe-area-inset-top)) 16px 18px; }
+.shop-logo { width: 112px; height: 112px; object-fit: contain; background: #fff; border-radius: 22px; padding: 6px; }
+.shop h1 { margin: 10px 0 4px; font-size: 1.35rem; line-height: 1.25; color: var(--gold); }
+.shop p { margin: 0 auto 12px; max-width: 420px; font-size: .88rem; color: #dcd6c9; }
+.call { display: inline-block; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; border-radius: 999px; padding: 11px 22px; }
+
+.page-head { margin: 6px 2px 12px; }
+.page-head h2 { margin: 0; font-size: 1.3rem; }
+.updated { color: var(--muted); font-size: .85rem; }
+
+.public .card { padding: 14px; margin-bottom: 14px; }
+.public .card.flush { padding: 0; overflow: clip; }
+.public input[type="search"], .public select { font-size: 16px; /* stops iPhones zooming in */ min-height: 46px; border-color: #d5cdbb; border-radius: 10px; }
+.public input:focus, .public select:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+.selects { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.public .chips { flex-wrap: nowrap; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; }
+.public .chip { flex: none; min-height: 40px; padding: 6px 16px; border-color: #d5cdbb; color: var(--ink); }
+.public .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.public th { background: var(--gold-pale); color: var(--ink); padding: 10px 14px; }
+.public td { padding: 11px 14px; }
+.public td:first-child { font-weight: 600; }
+.public td.price { font-size: 1.05rem; white-space: normal; }
+.public td.ask { font-size: .9rem; }
+.public tr.group td { background: #161618; color: var(--gold); border: 0; font-size: 1.05rem; }
+.public tr.group td .count { color: #cfc9bd; }
+.public tr.subgroup td { background: var(--accent); color: #fff; }
+.public tr.rimgroup td { background: var(--gold-pale); color: var(--ink); padding-top: 6px; padding-bottom: 6px; }
+.public td.empty { font-weight: 400; }
+
+.public footer.site { line-height: 1.8; padding-bottom: calc(30px + env(safe-area-inset-bottom)); }
+.public footer.site a { color: var(--accent); font-weight: 700; }
