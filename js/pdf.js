@@ -53,7 +53,6 @@ const TyrePdf = (() => {
   const BLACK = [22, 22, 24];
   const RED = [160, 24, 16];
   const GOLD = [240, 166, 20];
-  const GOLD_PALE = [253, 243, 214];
   const LINE = [222, 214, 198];
   const MUTED = [130, 124, 114];
 
@@ -140,16 +139,18 @@ const TyrePdf = (() => {
 
     let y = TOP;
     brandChunks.forEach(chunk => {
-      const cols = chunk.length + 1;
       const brandColW = (pageW - 2 * M - sizeColW) / chunk.length;
       const columnStyles = { 0: { cellWidth: sizeColW, fontStyle: 'bold', halign: 'left' } };
       chunk.forEach((_, i) => { columnStyles[i + 1] = { cellWidth: brandColW, halign: 'center' }; });
       const headCellPad = chunk.length > 5 ? 1.5 : 3;
-      const columnHeadRow = [
-        { content: 'TYRE SIZE', styles: { halign: 'left' } },
+      // The column heading row. For car tyres the first cell names the inch size, e.g. "12 INCH TYRE SIZE".
+      const columnHeadRow = first => [
+        { content: first, styles: { halign: 'left' } },
         ...chunk.map(b => ({ content: pdfText(headingOf.get(b)), styles: { halign: 'center' } }))
       ];
-      const inchRow = rim => [{ content: `${rim} INCH`, colSpan: cols, styles: { fillColor: GOLD_PALE, textColor: BLACK, fontStyle: 'bold', halign: 'left' } }];
+      const headStyles = { fillColor: BLACK, textColor: GOLD, fontStyle: 'bold', fontSize: chunk.length > 5 ? 7.5 : 9.5, lineColor: BLACK, cellPadding: headCellPad };
+      // Inside the table body the same row is repeated for each further inch size, so it needs the heading look itself.
+      const inchHeadRow = rim => columnHeadRow(`${rim} INCH TYRE SIZE`).map(c => ({ content: c.content, styles: { ...headStyles, ...c.styles } }));
 
       categories.forEach(category => {
         const inCat = tyres.filter(t => t.category === category && chunk.includes(brandKey(t.brand)));
@@ -173,16 +174,16 @@ const TyrePdf = (() => {
 
         y = drawCategoryBanner(category, y);
 
-        // One table per category. Car tyres get a highlighted row before each inch size.
+        // One table per category. Car tyres repeat the brand names at the start of each inch size.
         const sections = C.groupByRim(category, sizes.map(size => ({ size })));
         autoTable(doc, {
           startY: y,
           margin: { top: M, left: M, right: M, bottom: BOTTOM },
           theme: 'grid',
-          head: [columnHeadRow],
-          body: sections.flatMap(rg => [...(rg.rim === null ? [] : [inchRow(rg.rim)]), ...bodyRows(rg.tyres)]),
+          head: [columnHeadRow(sections[0].rim === null ? 'TYRE SIZE' : `${sections[0].rim} INCH TYRE SIZE`)],
+          body: sections.flatMap((rg, i) => [...(i === 0 ? [] : [inchHeadRow(rg.rim)]), ...bodyRows(rg.tyres)]),
           styles: { font: 'helvetica', fontSize: 10, textColor: BLACK, lineColor: LINE, lineWidth: 0.2, valign: 'middle', cellPadding: { top: 2.2, bottom: 2.2, left: 3, right: 3 } },
-          headStyles: { fillColor: BLACK, textColor: GOLD, fontStyle: 'bold', fontSize: chunk.length > 5 ? 7.5 : 9.5, lineColor: BLACK, cellPadding: headCellPad },
+          headStyles,
           columnStyles
         });
         y = doc.lastAutoTable.finalY + CATEGORY_GAP;
